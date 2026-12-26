@@ -418,3 +418,118 @@ button { cursor: pointer; border: 0; background: none; }
 .mt-2 { margin-top: 12px; }
 .mb-1 { margin-bottom: 8px; }
 .mb-2 { margin-bottom: 12px; }
+
+/* ---- Landscape / Compact Phone Overview (fit ALL on 1 screen, zero giant cards) ---- */
+@media (max-height: 600px) and (min-width: 500px) {
+  .topbar {
+    margin: 4px 8px 0; padding: 4px 10px; border-radius: 14px;
+    flex-wrap: nowrap; gap: 6px;
+  }
+  .brand { font-size: 13px; gap: 6px; white-space: nowrap; }
+  .brand-img { width: 22px; height: 22px; border-radius: 7px; }
+  .nav { flex-wrap: nowrap; overflow-x: auto; gap: 3px; }
+  .nav-btn { padding: 4px 8px; font-size: 11px; border-radius: 9px; white-space: nowrap; }
+
+  .container { padding: 6px 8px 8px; max-width: 100%; }
+  .panel { padding: 9px 11px; border-radius: 14px; }
+  .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 10px; }
+  .btn-sm { padding: 4px 8px; font-size: 10.5px; border-radius: 8px; }
+  .input { padding: 6px 9px; font-size: 12px; border-radius: 10px; }
+  .label { font-size: 10.5px; margin-bottom: 2px; }
+  .field { margin-bottom: 6px; }
+  .badge { font-size: 10px; padding: 2px 6px; }
+
+  /* Login 2-column compact */
+  .auth-wrap { padding: 8px 12px; min-height: 100dvh; }
+  .auth-card { max-width: 740px; padding: 12px 16px; }
+  .auth-logo {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin-bottom: 8px; text-align: left;
+  }
+  .auth-icon { width: 38px; height: 38px; margin: 0; border-radius: 11px; }
+  .auth-logo h1 { font-size: 18px; margin: 0; }
+  .auth-logo p { font-size: 11px; margin: 0; }
+  .tabs { margin-bottom: 8px; padding: 3px; }
+  .tab-btn { padding: 5px; font-size: 11.5px; }
+  .err-box { padding: 5px 9px; font-size: 11px; margin-bottom: 6px; }
+  #auth-form {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; align-items: start;
+  }
+  #auth-form > button[type="submit"] { grid-column: 1 / -1; margin-top: 2px; }
+  .captcha-box { padding: 7px 9px; margin-bottom: 6px; border-radius: 12px; }
+  .captcha-title { font-size: 10.5px; }
+  .captcha-eq { font-size: 15px; padding: 5px 6px; margin: 4px 0; }
+  .captcha-hint { font-size: 10px; margin-bottom: 4px; }
+
+  /* Duel arena: 100% overview fits 1 landscape screen */
+  .arena {
+    grid-template-columns: minmax(0, 1fr) 215px;
+    gap: 7px;
+    height: calc(100dvh - 46px);
+    overflow: hidden;
+  }
+  .board {
+    padding: 6px 8px; gap: 4px; border-radius: 15px;
+    height: 100%; justify-content: space-between; overflow: hidden;
+  }
+  .lp-bar { padding: 3px 8px; border-radius: 9px; gap: 6px; flex-wrap: nowrap; }
+  .lp-val { font-size: 13px; white-space: nowrap; }
+  .lp-meter { height: 6px; min-width: 50px; max-width: 140px; }
+
+  .zone-row {
+    display: flex; justify-content: center; gap: 6px;
+  }
+  .zone {
+    flex: none;
+    height: clamp(38px, 14vh, 66px);
+    width: calc(clamp(38px, 14vh, 66px) * 0.74);
+    aspect-ratio: auto;
+    border-radius: 8px;
+  }
+  .zone.st {
+    height: clamp(30px, 10.5vh, 50px);
+    width: calc(clamp(30px, 10.5vh, 50px) * 0.85);
+    aspect-ratio: auto;
+  }
+  .zone-badge { font-size: 8px; padding: 1px 2px; }
+  .zone-empty { font-size: 8px; }
+  .card-back { font-size: 12px; }
+
+  .divider { padding: 3px 7px; border-radius: 9px; gap: 4px; flex-wrap: nowrap; }
+  .hand-row {
+    padding: 2px 2px 0; gap: 5px; justify-content: center; overflow-x: auto;
+  }
+  .hand-card {
+    flex: 0 0 auto;
+    height: clamp(46px, 16.5vh, 76px);
+    width: calc(clamp(46px, 16.5vh, 76px) * 0.72);
+    border-radius: 8px;
+  }
+  .hand-card img { height: calc(100% - 14px); aspect-ratio: auto; }
+  .hand-card .hc-meta { font-size: 8px; padding: 1px 2px; height: 14px; line-height: 12px; }
+
+  .arena > aside.panel {
+    height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: 7px 8px;
+  }
+  .mic-panel { padding: 4px 6px; margin-bottom: 5px; gap: 4px; }
+  .log-box { flex: 1; max-height: none; min-height: 0; font-size: 10.5px; gap: 3px; }
+  .log-item { padding: 3px 6px; border-radius: 7px; }
+  .emote-grid { gap: 3px; margin-top: 5px; }
+  .emote-btn { padding: 3px 5px; font-size: 9.5px; border-radius: 7px; }
+  .arena > aside.panel .muted.mt-2 { display: none; }
+
+  /* Lobby compact */
+  .hero-stats { gap: 6px; margin-top: 6px; }
+  .stat { padding: 5px 9px; min-width: 72px; border-radius: 10px; }
+  .stat .v { font-size: 15px; }
+  .grid-3 { gap: 8px; }
+  .grid-3 .panel h3 { font-size: 13.5px; }
+  .grid-3 .panel p { font-size: 11px; margin-bottom: 6px !important; }
+  .mb-2 { margin-bottom: 8px; }
+  .mt-2 { margin-top: 8px; }
+
+  /* Modal compact */
+  .modal { padding: 12px; max-width: 360px; max-height: 92dvh; overflow: auto; }
+  .preview-img { width: 105px; margin-bottom: 6px; }
+  .qr-box img { width: 130px; height: 130px; }
+}
