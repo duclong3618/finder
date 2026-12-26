@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>Túc Mệnh</title>
+<style>
+  :root {
+    --h: min(27.5vh, 14.5vw);
+    --ink: #f3efff;
+    --muted: #b7aed4;
+    --gold: #e6c267;
+    --cyan: #5ed4f0;
+    --rose: #ff7ba6;
+    --mint: #6ae0b8;
+    --glass: rgba(16, 18, 34, 0.58);
+    --glass-hi: rgba(255, 255, 255, 0.14);
+    --line: rgba(255, 255, 255, 0.2);
+    --line-gold: rgba(230, 194, 103, 0.55);
+    --radius: 16px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; width: 100%; overflow: hidden;
+    background: #05050d; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  /* ---- 3D Cosmic Arena Canvas ---- */
+  #bg3d {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    z-index: 0; display: block; touch-action: none;
+    background:
+      radial-gradient(60% 55% at 20% 15%, rgba(114, 52, 168, 0.28), transparent 65%),
+      radial-gradient(55% 50% at 85% 20%, rgba(28, 120, 180, 0.24), transparent 65%),
+      radial-gradient(50% 45% at 50% 90%, rgba(230, 194, 103, 0.16), transparent 65%),
+      #05050d;
+  }
+
+  /* ---- Main Landscape Grid ---- */
+  #shell {
+    position: relative; z-index: 2;
+    height: 100%; width: 100%;
+    display: grid;
+    grid-template-columns: minmax(170px, 22vw) minmax(0, 1fr);
+    gap: 1.2vw;
+    padding: max(8px, env(safe-area-inset-top))
+             max(12px, env(safe-area-inset-right))
+             max(8px, env(safe-area-inset-bottom))
+             max(12px, env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  #shell > * { pointer-events: auto; }
+
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .glass.gold { border-color: var(--line-gold); }
+
+  /* ---- Left Sidebar ---- */
+  aside {
+    display: flex; flex-direction: column; gap: 1.1vh;
+    min-height: 0; min-width: 0;
+  }
+  .brand-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0.7vh 10px;
+  }
+  .brand-title {
+    font-weight: 800; font-size: clamp(12px, 2.8vh, 16px);
+    letter-spacing: 0.06em; color: var(--gold);
+    white-space: nowrap;
+  }
+  .icon-btn {
+    width: clamp(24px, 4.4vh, 32px); height: clamp(24px, 4.4vh, 32px);
+    border-radius: 10px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.08); color: var(--ink);
+    font-size: clamp(11px, 2.2vh, 14px); font-weight: 700;
+    display: grid; place-items: center; cursor: pointer;
+    flex: none;
+  }
+  .icon-btn:active { transform: scale(0.93); }
+
+  .stat-card { padding: 0.9vh 10px; }
+  .stat-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 4px;
+    font-size: clamp(10px, 2.2vh, 13px); font-weight: 700; margin-bottom: 0.5vh;
+  }
+  .stat-lp { font-variant-numeric: tabular-nums; color: var(--gold); }
+  .bar {
+    height: clamp(6px, 1.3vh, 9px); border-radius: 99px;
+    background: rgba(255, 255, 255, 0.12); overflow: hidden;
+  }
+  .bar > i {
+    display: block; height: 100%; width: 100%;
+    transition: width 0.28s ease;
+    background: linear-gradient(90deg, var(--mint), var(--gold));
+  }
+  .bar.foe > i { background: linear-gradient(90deg, #ff5f87, #ffb36b); }
+  .bar.fate > i { background: linear-gradient(90deg, #7c5cff, var(--cyan), var(--gold)); }
+
+  .fate-row {
+    display: flex; align-items: center; gap: 6px; margin-top: 0.6vh;
+  }
+  .fate-row .bar { flex: 1; }
+
+  #info {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 1vh 10px;
+    font-size: clamp(10px, 2.15vh, 12.5px); line-height: 1.36;
+    color: var(--ink);
+  }
+  #info b { color: var(--gold); }
+  #info .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 99px;
+    font-size: 0.88em; font-weight: 700;
+    background: rgba(94, 212, 240, 0.18); color: var(--cyan);
+    margin-left: 4px;
+  }
+  .insp { display: flex; gap: 8px; align-items: flex-start; }
+  .insp img {
+    width: clamp(44px, 9.5vh, 62px); height: clamp(58px, 12.6vh, 82px);
+    object-fit: cover; border-radius: 8px; flex: none;
+    border: 1px solid var(--line-gold);
+  }
+  .insp-body { min-width: 0; flex: 1; }
+  .insp-stats { font-weight: 800; color: var(--gold); margin: 2px 0; font-size: 0.96em; }
+  .insp-act { margin-top: 6px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .ritual-btn {
+    padding: 0.38vh 9px; border-radius: 99px;
+    border: 1px solid rgba(94, 212, 240, 0.85);
+    background: linear-gradient(135deg, rgba(94, 212, 240, 0.35), rgba(230, 194, 103, 0.35));
+    color: #fff; font-weight: 900; font-size: clamp(9px, 1.9vh, 11.5px);
+    box-shadow: 0 0 12px rgba(94, 212, 240, 0.45);
+    cursor: pointer; white-space: nowrap;
+  }
+
+  .btn {
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 1vh 8px;
+    font-weight: 800;
+    font-size: clamp(10px, 2.2vh, 13px);
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: transform 0.1s, opacity 0.15s, background 0.15s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-gold {
+    background: linear-gradient(135deg, rgba(240, 204, 106, 0.92), rgba(202, 148, 44, 0.92));
+    color: #161124; border-color: rgba(255, 232, 160, 0.85);
+    box-shadow: 0 4px 16px rgba(230, 194, 103, 0.28);
+  }
+  .btn-cyan {
+    background: linear-gradient(135deg, rgba(94, 212, 240, 0.3), rgba(50, 128, 210, 0.35));
+    border-color: rgba(94, 212, 240, 0.55);
+  }
+  .btn-rose {
+    background: linear-gradient(135deg, rgba(255, 123, 166, 0.32), rgba(180, 52, 108, 0.35));
+    border-color: rgba(255, 123, 166, 0.6);
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+
+  /* ---- Main Board Area ---- */
+  main {
+    display: flex; flex-direction: column;
+    justify-content: space-between; align-items: stretch;
+    min-height: 0; min-width: 0; gap: 0.8vh;
+    position: relative;
+  }
+  .row {
+    display: flex; justify-content: center; align-items: center;
+    gap: min(1.2vw, 12px);
+    height: var(--h);
+    min-width: 0;
+  }
+  .mid-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0.4vh 10px;
+    font-size: clamp(9.5px, 2vh, 12px);
+    color: var(--muted);
+    min-height: 0;
+  }
+  .stickers {
+    display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none;
+  }
+  .stickers::-webkit-scrollbar { display: none; }
+  .stk-btn {
+    padding: 0.35vh 8px; border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(16, 18, 34, 0.55); color: var(--ink);
+    font-size: clamp(9px, 1.9vh, 11.5px); font-weight: 700;
+    white-space: nowrap; cursor: pointer;
+  }
+  .stk-btn:active { transform: scale(0.92); }
+
+  /* ---- Cards ---- */
+  .card {
+    width: calc(var(--h) * 0.74);
+    height: var(--h);
+    flex: none;
+    border-radius: calc(var(--h) * 0.14);
+    background: linear-gradient(160deg, rgba(25, 26, 48, 0.88), rgba(10, 12, 24, 0.92));
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 0.45vh 3px;
+    overflow: hidden; position: relative; cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    font-size: calc(var(--h) * 0.105); font-weight: 700; text-align: center;
+  }
+  .card:hover { transform: translateY(-2px); }
+  .card.empty {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1.5px dashed rgba(230, 194, 103, 0.34);
+    box-shadow: none; cursor: default;
+  }
+  .card.meme { border-color: rgba(255, 123, 166, 0.65); }
+  .card.custom { border-color: rgba(168, 130, 255, 0.75); }
+  .card.legend {
+    border: 1.5px solid rgba(230, 194, 103, 0.92);
+    box-shadow: 0 0 14px rgba(230, 194, 103, 0.35), inset 0 1px 0 rgba(255, 240, 190, 0.45);
+  }
+  .card.sel {
+    border: 2px solid var(--gold);
+    transform: translateY(-5px) scale(1.04);
+    box-shadow: 0 0 18px rgba(230, 194, 103, 0.65);
+  }
+  .card.target {
+    border: 2px solid var(--rose);
+    box-shadow: 0 0 16px rgba(255, 123, 166, 0.7);
+  }
+  .card.used { filter: saturate(0.32) brightness(0.76); }
+  .card.stunned::after {
+    content: "CHOÁNG";
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    background: rgba(10, 8, 22, 0.62);
+    color: var(--cyan); font-weight: 900; font-size: 1.05em; letter-spacing: 0.08em;
+  }
+  .card .cname {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: #fff; line-height: 1.15; padding: 0 2px;
+  }
+  .card .cart {
+    flex: 1; min-height: 0; width: 100%; border-radius: 7px; overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+    display: grid; place-items: center; margin: 2px 0;
+  }
+  .card .cart img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .cglyph { font-size: 2.1em; line-height: 1; color: var(--gold); }
+  .card .cskill {
+    font-size: 0.85em; color: var(--cyan);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card .cstat {
+    font-size: 0.92em; color: var(--gold); font-variant-numeric: tabular-nums;
+    background: rgba(0, 0, 0, 0.45); border-radius: 6px; padding: 1px 2px;
+  }
+  .shield-dot {
+    position: absolute; top: 3px; right: 3px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan);
+  }
+
+  /* ---- Animations ---- */
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    55% { transform: translateX(6px); }
+    80% { transform: translateX(-3px); }
+  }
+  .shake { animation: shake 0.3s ease; }
+  @keyframes popIn {
+    0% { transform: scale(0.7) translateY(14px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .pop { animation: popIn 0.22s ease; }
+  @keyframes flySticker {
+    0% { transform: translate(-20vw, 24vh) scale(0.6) rotate(-8deg); opacity: 0; }
+    20% { opacity: 1; transform: translate(0, 6vh) scale(1.15) rotate(4deg); }
+    80% { opacity: 1; transform: translate(12vw, -18vh) scale(1) rotate(-3deg); }
+    100% { opacity: 0; transform: translate(22vw, -30vh) scale(0.85) rotate(8deg); }
+  }
+  .fly-sticker {
+    position: fixed; left: 45%; top: 45%; z-index: 60;
+    padding: 8px 16px; border-radius: 99px;
+    background: rgba(20, 18, 40, 0.88);
+    border: 1.5px solid var(--gold); color: var(--gold);
+    font-weight: 900; font-size: clamp(14px, 3.6vh, 22px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    animation: flySticker 1.45s cubic-bezier(.22,.8,.36,1) forwards;
+  }
+
+  /* ---- Dialog / Modal ---- */
+  dialog {
+    margin: auto; border: 1px solid var(--line-gold);
+    border-radius: 20px; padding: 2.5vh 3vw;
+    background: rgba(16, 17, 32, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: var(--ink);
+    width: min(460px, 88vw); max-height: 92vh; overflow: auto;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+  }
+  dialog::backdrop { background: rgba(4, 4, 12, 0.68); backdrop-filter: blur(3px); }
+  dialog h2, dialog h3 { color: var(--gold); margin-bottom: 1vh; }
+  dialog p { font-size: clamp(11px, 2.3vh, 13.5px); color: var(--muted); line-height: 1.4; margin: 0.7vh 0; }
+  dialog input, dialog select {
+    width: 100%; padding: 1vh 10px; margin: 0.6vh 0;
+    border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(7, 8, 18, 0.85); color: var(--ink); font: inherit;
+    font-size: clamp(11px, 2.3vh, 13.5px);
+  }
+  .modal-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 1.4vh; }
+  .fortune-pill {
+    display: inline-block; padding: 4px 12px; border-radius: 99px;
+    font-weight: 800; font-size: clamp(12px, 2.6vh, 15px);
+    background: rgba(230, 194, 103, 0.2); border: 1px solid var(--gold); color: var(--gold);
+    margin: 0.6vh 0;
+  }
+</style>
+</head>
+<body>
+<canvas id="bg3d"></canvas>
+
+<div id="shell">
+  <aside>
+    <div class="glass gold brand-row">
+      <div class="brand-title">TÚC MỆNH</div>
+      <div style="display:flex;gap:4px">
+        <button class="icon-btn" id="btn-3d" title="Bật/tắt nền 3D">3D</button>
+        <button class="icon-btn" id="btn-mute" title="Bật/tắt âm thanh">🔊</button>
+      </div>
+    </div>
+
+    <div class="glass stat-card" id="foe-box">
+      <div class="stat-head"><span>Đối thủ (AI)</span><span class="stat-lp" id="el">5000</span></div>
+      <div class="bar foe"><i id="eb"></i></div>
+    </div>
+
+    <div class="glass" id="info"></div>
+
+    <div class="glass stat-card" id="me-box">
+      <div class="stat-head"><span>Bạn</span><span class="stat-lp" id="ml">5000</span></div>
+      <div class="bar"><i id="mb"></i></div>
+      <div class="fate-row">
+        <span style="font-size:clamp(9px,1.8vh,11px);font-weight:700;color:var(--cyan);white-space:nowrap">Cải mệnh</span>
+        <div class="bar fate"><i id="fb" style="width:0%"></i></div>
+        <button class="btn btn-gold" id="btn-fate" style="padding:0.3vh 6px;font-size:clamp(9px,1.8vh,10.5px)" disabled>Đổi</button>
+      </div>
+    </div>
+
+    <button class="btn btn-gold" id="end">Kết thúc lượt</button>
+    <div class="btn-row-3">
+      <button class="btn btn-cyan" id="old">Ngàn năm</button>
+      <button class="btn" id="make">Bịa bài</button>
+      <button class="btn btn-rose" id="btn-menu">Khác</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="row" id="foe"></div>
+    <div class="mid-strip glass">
+      <span id="turn-lbl" style="font-weight:800;color:var(--gold);white-space:nowrap">Lượt 1</span>
+      <button id="btn-ritual" class="ritual-btn" style="display:none">Triệu hồi Thủy Long!</button>
+      <div class="stickers" id="stickers"></div>
+    </div>
+    <div class="row" id="field"></div>
+    <div class="row" id="hand"></div>
+  </main>
+</div>
+
+<dialog id="d"></dialog>
+
+<!-- Three.js bundled locally (offline-ready) -->
+<script src="three.min.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";");
+
+  // =========================================================================
+  // 1. WEB AUDIO SFX (100% offline, không cần file MP3 ngoài)
+  // =========================================================================
+  let muted = localStorage.getItem("tm_muted") === "1";
+  let ac = null;
+  function sfx(type) {
+    if (muted) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended") ac.resume();
+      const t = ac.currentTime;
+      const tone = (f1, f2, dur, wave = "triangle", vol = 0.08, delay = 0) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = wave;
+        o.frequency.setValueAtTime(f1, t + delay);
+        o.frequency.exponentialRampToValueAtTime(Math.max(40, f2), t + delay + dur);
+        g.gain.setValueAtTime(vol, t + delay);
+        g.gain.exponentialRampToValueAtTime(0.001, t + delay + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t + delay); o.stop(t + delay + dur);
+      };
+      if (type === "tap") tone(520, 620, 0.06, "sine", 0.05);
+      else if (type === "summon") { tone(260, 520, 0.14, "triangle", 0.09); tone(520, 780, 0.16, "sine", 0.06, 0.08); }
+      else if (type === "hit") { tone(180, 58, 0.18, "sawtooth", 0.1); }
+      else if (type === "shield") { tone(680, 980, 0.16, "sine", 0.08); }
+      else if (type === "heal") { tone(440, 660, 0.14, "sine", 0.07); tone(660, 880, 0.18, "sine", 0.06, 0.08); }
+      else if (type === "fate") { tone(330, 660, 0.18, "triangle", 0.09); tone(495, 990, 0.25, "sine", 0.08, 0.12); }
+      else if (type === "sticker") { tone(600, 900, 0.09, "triangle", 0.07); }
+      else if (type === "win") { [523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.02, 0.22, "triangle", 0.08, i * 0.1)); }
+      else if (type === "lose") { tone(300, 180, 0.22, "sawtooth", 0.08); tone(180, 95, 0.34, "sawtooth", 0.08, 0.16); }
+      else if (type === "bad") { tone(200, 120, 0.14, "square", 0.06); }
+    } catch {}
+  }
+
+  // =========================================================================
+  // 2. DỮ LIỆU LÁ BÀI (Bộ chính dùng ảnh thật trong assets/cards/ + Gói Meme)
+  // =========================================================================
+  const SK = {
+    none:   ["Thuần", 0, "Không có kỹ năng đặc biệt."],
+    bay:    ["Xuyên kích", 850, "Đánh thẳng máu đối thủ, bỏ qua quái."],
+    hoi:    ["Hồi nguyên", 600, "Khi ra sân: hồi 600 máu cho chủ."],
+    lua:    ["Thiêu đốt", 700, "Khi ra sân: đối thủ mất 500 máu."],
+    rut:    ["Khai mở", 600, "Khi ra sân: chủ rút thêm 1 lá."],
+    khien:  ["Hộ thuẫn", 750, "Chặn hoàn toàn đòn đầu tiên phải nhận."],
+    toang:  ["Toang rồi", 550, "Khi rời sân: cả hai bên mất 500 máu."],
+    ualo:   ["Ủa alo?", 700, "Khi bị đánh: 50% trượt sang mục tiêu khác."],
+    sos:    ["Ét ô ét", 600, "Máu dưới 1500 mới ra được; hồi ngay 1500."],
+    flex:   ["Phú bà", 650, "Khi ra sân: rút 2 lá nhưng mất 600 máu."],
+    chill:  ["Chill", 650, "Không đánh ai; lượt đầu không ai đánh được nó."],
+    s67:    ["Cộng hưởng", 500, "Có đủ 2 lá 6 7 trên sân: cả hai x2 chỉ số."],
+    sahur:  ["Gõ mõ", 750, "Mỗi 2 lượt trên sân: choáng 1 quái đối thủ."],
+    satluc: ["Sát Lục", 900, "Tiên Nghịch · Ra sân: gây 600 sát thương thẳng & phá khiên đối thủ."],
+    thanhthe:["Thánh Thể", 850, "Già Thiên · Ra sân: nhận Hộ thuẫn và hồi 500 máu cho chủ."],
+    xuanthu:["Xuân Thu", 900, "Cổ Chân Nhân · Khi rời sân: rút 2 lá & +25% Cải Mệnh."],
+    diendao:["Điên Đảo", 850, "Đạo Quỷ · Ra sân: 2 bên -400 máu, đồng minh +350 Công."],
+    khoixam:["Khói Xám", 850, "Quỷ Bí · Ra sân: rút 1 lá & choáng 1 quái đối thủ."],
+    hoalien:["Hỏa Liên", 950, "Đấu Phá · Ra sân: -400 máu mọi quái & chủ đối thủ."],
+    ngoannhan:["Phi Tiên", 950, "Già Thiên · Ra sân: +400 Công cho toàn phe & hồi 400 máu."],
+    quynhan:["Quỷ Nhãn", 900, "Thần Bí · Ra sân: xuyên thẳng 700 máu đối thủ & choáng 1 quái."],
+    medusa: ["Thải Lân", 850, "Đấu Phá · Ra sân: đối thủ mất 600 máu & bản thân nhận khiên."],
+    banghon:["Băng Hồn", 800, "Cổ Chân · Ra sân: đóng băng 1 quái đối thủ 2 lượt. Có thể đổi sang dạng Nữ."],
+    amduong:["Âm Dương", 850, "Bạch Ngưng Băng (Nữ) · Đóng băng 1 quái & rút 1 lá khi chuyển dạng."],
+    luyendan:["Luyện Đan", 850, "Tiên Nghịch · Ra sân: hồi 900 máu cho chủ & rút 1 lá."],
+    focalors:["Thủy Thần", 750, "Fontaine · Hồi 600 máu & +15% Cải Mệnh. Hiến tế cùng Cỗ Máy Chỉ Thị → Thủy Long."],
+    oratrice:["Phán Quyết", 750, "Fontaine · Nhận Hộ thuẫn chặn đòn. Hiến tế cùng Focalors → Thủy Long."],
+    thuylong:["Lệ Thủy Long", 1200, "3000 ATK / 300 DEF · Xuyên thẳng máu đối thủ. Khi ra sân: gây 1000 sát thương!"],
+    exodia: ["Phong Ấn", 0, "Exodia · Gom đủ cả 5 mảnh (tay hoặc sân) sẽ THẮNG NGAY LẬP TỨC!"],
+  };
+
+  const makeCard = (n, g, a, h, s, img = "", pack = "core") => ({ n, g, a, h, s, img, pack });
+
+  // Dùng đúng ảnh có sẵn trong friendly_app/app/src/main/assets/cards/
+  const CORE = [
+    makeCard("Hắc Pháp Sư", "✦", 1600, 1400, "none", "cards/46986414.jpg"),
+    makeCard("Bạch Long", "◈", 1850, 1200, "none", "cards/89631139.jpg"),
+    makeCard("Hắc Long", "◆", 1500, 1300, "lua", "cards/74677422.jpg"),
+    makeCard("Đệ Tử Áo Đen", "✧", 1200, 1200, "rut", "cards/38033121.jpg"),
+    makeCard("Chiến Binh Elf", "⚔", 1100, 1200, "bay", "cards/91152256.jpg"),
+    makeCard("Thạch Nhân", "⬡", 700, 1900, "khien", "cards/13039848.jpg"),
+    makeCard("Pháp Sư Sáng", "☼", 950, 1550, "hoi", "cards/15025844.jpg"),
+    makeCard("Rồng Pha Lê", "◇", 1350, 1100, "none", "cards/43096270.jpg"),
+    makeCard("Rồng Cơ Khí", "⚙", 1400, 1000, "bay", "cards/70095154.jpg"),
+    makeCard("Hộ Vệ Nhỏ", "●", 500, 1100, "khien", "cards/40640057.jpg"),
+  ];
+
+  const MEME = [
+    makeCard("Toang Rồi", "✖", 1100, 900, "toang", "cards/53129443.jpg", "meme"),
+    makeCard("Ủa Alo", "?", 1000, 1100, "ualo", "cards/62279055.jpg", "meme"),
+    makeCard("Ét O Ét", "+", 800, 1200, "sos", "cards/84257640.jpg", "meme"),
+    makeCard("Phú Bà Flex", "♦", 950, 1050, "flex", "cards/55144522.jpg", "meme"),
+    makeCard("Capybara", "~", 0, 1800, "chill", "cards/32452818.jpg", "meme"),
+    makeCard("6 7", "67", 670, 670, "s67", "cards/69140098.jpg", "meme"),
+    makeCard("Sahur", "!", 1150, 1250, "sahur", "cards/70781052.jpg", "meme"),
+  ];
+
+  // Bộ Huyền Huyễn / Tiên Hiệp (11 nhân vật — 100% tiếng Việt + chân dung riêng offline)
+  const LEGEND = [
+    makeCard("Vương Lâm", "⚡", 1850, 1450, "satluc", "cards/xianxia/wang_lin.jpg", "legend"),
+    makeCard("Lý Mộ Uyển", "❀", 1100, 1600, "luyendan", "cards/15025844.jpg", "legend"),
+    makeCard("Diệp Phàm", "◈", 1750, 1700, "thanhthe", "cards/xianxia/ye_fan.jpg", "legend"),
+    makeCard("Ngoan Nhân", "☾", 1800, 1650, "ngoannhan", "cards/72302403.jpg", "legend"),
+    makeCard("Phương Nguyên", "❄", 1600, 1400, "xuanthu", "cards/xianxia/fang_yuan.jpg", "legend"),
+    makeCard("Bạch Ngưng Băng (Nam)", "❅", 1500, 1450, "banghon", "cards/xianxia/bach_ngung_bang.jpg", "legend"),
+    makeCard("Focalors", "💧", 1100, 1300, "focalors", "cards/fontaine/focalors.jpg", "legend"),
+    makeCard("Cỗ Máy Chỉ Thị", "⚖", 800, 1600, "oratrice", "cards/fontaine/oratrice.jpg", "legend"),
+    makeCard("Lý Hỏa Vượng", "☯", 1650, 1350, "diendao", "cards/xianxia/li_huowang.jpg", "legend"),
+    makeCard("Ngu Giả", "🃏", 1450, 1550, "khoixam", "cards/xianxia/klein.jpg", "legend"),
+    makeCard("Dương Gian", "◉", 1750, 1450, "quynhan", "cards/83555666.jpg", "legend"),
+    makeCard("Tiêu Viêm", "🔥", 1900, 1300, "hoalien", "cards/xianxia/xiao_yan.jpg", "legend"),
+    makeCard("Mỹ Đỗ Toa", "♛", 1700, 1450, "medusa", "cards/44095762.jpg", "legend"),
+  ];
+
+  // Bộ EXODIA (5 mảnh — đủ 5 mảnh trên tay hoặc sân = THẮNG NGAY!)
+  const EXODIA = [
+    makeCard("Exodia Đầu", "🜲", 1000, 1000, "exodia", "cards/exodia/head.jpg", "legend"),
+    makeCard("Tay Phải Exodia", "⟣", 200, 300, "exodia", "cards/exodia/right_arm.jpg", "legend"),
+    makeCard("Tay Trái Exodia", "⟢", 200, 300, "exodia", "cards/exodia/left_arm.jpg", "legend"),
+    makeCard("Chân Phải Exodia", "⦣", 200, 300, "exodia", "cards/exodia/right_leg.jpg", "legend"),
+    makeCard("Chân Trái Exodia", "⦢", 200, 300, "exodia", "cards/exodia/left_leg.jpg", "legend"),
+  ];
+  const EXODIA_NAMES = new Set(EXODIA.map((c) => c.n));
+  const THUY_LONG_CARD = makeCard("Nước Mắt Thủy Long", "🐉", 3000, 300, "thuylong", "cards/fontaine/thuy_long.jpg", "legend");
+
+  const isBNB = (c) => c && c.n.startsWith("Bạch Ngưng Băng");
+  function toggleBNBForm(c) {
+    if (!isBNB(c)) return;
+    if (c.n.includes("(Nam)")) {
+      c.n = "Bạch Ngưng Băng (Nữ)";
+      c.a = 1650; c.h = 1350; c.s = "amduong";
+      c.img = "cards/15025844.jpg";
+      draw(me, true, 1);
+      if (ai.field.length) {
+        const tgt = ai.field[Math.random() * ai.field.length | 0];
+        tgt.stun = Math.max(tgt.stun || 0, 1);
+      }
+      sfx("fate");
+      flySticker("ÂM DƯƠNG CHUYỂN — NỮ!");
+    } else {
+      c.n = "Bạch Ngưng Băng (Nam)";
+      c.a = 1500; c.h = 1450; c.s = "banghon";
+      c.img = "cards/xianxia/bach_ngung_bang.jpg";
+      sfx("tap");
+      flySticker("BẠCH NGƯNG BĂNG — NAM!");
+    }
+    showCard(c, true);
+    render();
+  }
+
+  const STICKERS = ["Gà", "Còn cái nịt", "Xin vía", "Ảo thật đấy", "Toang rồi"];
+
+  let memeOn = localStorage.getItem("tm_meme") !== "0";
+  let legendOn = localStorage.getItem("tm_legend") !== "0";
+  let exodiaOn = localStorage.getItem("tm_exodia") !== "0";
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem("tm_custom") || "[]"); } catch {}
+
+  const poolFor = (isMe) => {
+    let base = CORE;
+    if (legendOn) base = base.concat(LEGEND);
+    if (memeOn) base = base.concat(MEME);
+    if (exodiaOn && isMe) base = base.concat(EXODIA);
+    return isMe ? base.concat(custom) : base;
+  };
+
+  // =========================================================================
+  // 3. QUẺ MỖI NGÀY
+  // =========================================================================
+  const FORTUNES = [
+    { name: "Đại Cát", desc: "Vận khí cực thịnh: trận đầu rút thêm 1 lá bài.", bonus: "draw" },
+    { name: "Trung Cát", desc: "Gặp quý nhân: khởi đầu +500 máu.", bonus: "hp500" },
+    { name: "Tiểu Cát", desc: "Thuận buồm xuôi gió: khởi đầu +250 máu.", bonus: "hp250" },
+    { name: "Bình", desc: "Tâm tĩnh như nước: trận đấu cân bằng.", bonus: "none" },
+    { name: "Hung", desc: "Nghịch cảnh sinh biến: sẵn 30% Nghịch Thiên Cải Mệnh.", bonus: "fate30" },
+  ];
+  function getTodayFortune() {
+    const key = new Date().toISOString().slice(0, 10);
+    try {
+      const saved = JSON.parse(localStorage.getItem("tm_fortune") || "null");
+      if (saved && saved.date === key) return saved;
+    } catch {}
+    return null;
+  }
+  function rollFortune() {
+    const key = new Date().toISOString().slice(0, 10);
+    const f = FORTUNES[Math.random() * FORTUNES.length | 0];
+    const obj = { date: key, ...f, used: false };
+    try { localStorage.setItem("tm_fortune", JSON.stringify(obj)); } catch {}
+    sfx("fate");
+    return obj;
+  }
+
+  // =========================================================================
+  // 4. TRẠNG THÁI TRẬN ĐẤU
+  // =========================================================================
+  let me, ai, turn, busy, sel, played, gameCd, fate = 0, fateUsed = false;
+
+  const draw = (p, isMe, k = 1) => {
+    const pool = poolFor(isMe);
+    while (k-- > 0 && p.hand.length < 5) {
+      const src = pool[Math.random() * pool.length | 0];
+      p.hand.push({ ...src, uid: Math.random().toString(36).slice(2) });
+    }
+  };
+
+  function say(html) { $("info").innerHTML = html; }
+  function showCard(c, isMine = false) {
+    if (!c) return;
+    const sk = SK[c.s] || SK.none;
+    const imgHtml = c.img ? `<img src="${esc(c.img)}" alt="" onerror="this.style.display='none'">` : "";
+    const actions = [];
+    if (isMine && isBNB(c)) {
+      const nextLbl = c.n.includes("(Nam)") ? "Đổi dạng Nữ" : "Đổi dạng Nam";
+      actions.push(`<button class="btn btn-cyan" id="insp-bnb" style="padding:0.45vh 8px;font-size:0.9em">${nextLbl}</button>`);
+    }
+    $("info").innerHTML = `
+      <div class="insp">
+        ${imgHtml}
+        <div class="insp-body">
+          <div><b>${esc(c.n)}</b><span class="tag">${esc(sk[0])}</span></div>
+          <div class="insp-stats">ATK ${c.a} · DEF ${c.h}</div>
+          <div>${esc(sk[2])}${c.law ? `<br><i>Luật riêng: ${esc(c.law)}</i>` : ""}</div>
+          ${actions.length ? `<div class="insp-act">${actions.join("")}</div>` : ""}
+        </div>
+      </div>`;
+    const bnbBtn = $("insp-bnb");
+    if (bnbBtn) bnbBtn.onclick = () => toggleBNBForm(c);
+  }
+
+  function applyDamageToPlayer(p, amount, isMe) {
+    if (amount <= 0) return;
+    p.lp -= amount;
+    if (isMe) {
+      fate = Math.min(100, fate + Math.round(amount / 18));
+      $("me-box").classList.remove("shake");
+      void $("me-box").offsetWidth;
+      $("me-box").classList.add("shake");
+    } else {
+      $("foe-box").classList.remove("shake");
+      void $("foe-box").offsetWidth;
+      $("foe-box").classList.add("shake");
+    }
+  }
+
+  function check67(p) {
+    const list = p.field.filter((c) => c.s === "s67" && !c.boosted);
+    if (p.field.filter((c) => c.s === "s67").length >= 2 && list.length) {
+      p.field.filter((c) => c.s === "s67").forEach((c) => {
+        if (!c.boosted) { c.a *= 2; c.h *= 2; c.boosted = true; }
+      });
+      sfx("fate");
+      say("<b>6 7 Cộng Hưởng!</b> Hai lá cùng trên sân, nhân đôi Công/Máu!");
+    }
+  }
+
+  function start(useFortune = false) {
+    me = { lp: 5000, hand: [], field: [] };
+    ai = { lp: 5000, hand: [], field: [] };
+    turn = 1; busy = false; sel = null; played = false; gameCd = 0; fate = 0; fateUsed = false;
+    draw(me, true, 4);
+    draw(ai, false, 4);
+
+    if (useFortune) {
+      const f = getTodayFortune();
+      if (f && !f.used) {
+        if (f.bonus === "draw") draw(me, true, 1);
+        else if (f.bonus === "hp500") me.lp += 500;
+        else if (f.bonus === "hp250") me.lp += 250;
+        else if (f.bonus === "fate30") fate = 30;
+        f.used = true;
+        try { localStorage.setItem("tm_fortune", JSON.stringify(f)); } catch {}
+        say(`Đã ứng quẻ <b>${esc(f.name)}</b>: ${esc(f.desc)}`);
+      }
+    } else {
+      say("Chạm lá trên tay để ra sân. Chạm quái của bạn rồi chạm mục tiêu để tấn công.");
+    }
+    render();
+  }
+
+  function summon(p, q, idx, isMe) {
+    const c = p.hand[idx];
+    if (!c) return false;
+    if (c.s === "sos" && p.lp >= 1500) {
+      if (isMe) { sfx("bad"); say("<b>Ét O Ét</b> chỉ ra được khi máu dưới 1500!"); }
+      return false;
+    }
+    p.hand.splice(idx, 1);
+    c.used = true;
+    c.shield = c.s === "khien";
+    c.born = turn;
+    c.stun = 0;
+    c.fresh = true;
+    p.field.push(c);
+    sfx("summon");
+
+    if (c.s === "hoi") { p.lp += 600; sfx("heal"); }
+    else if (c.s === "lua") { applyDamageToPlayer(q, 500, !isMe); }
+    else if (c.s === "rut") { draw(p, isMe, 1); }
+    else if (c.s === "sos") { p.lp += 1500; sfx("heal"); }
+    else if (c.s === "flex") { draw(p, isMe, 2); applyDamageToPlayer(p, 600, isMe); }
+    else if (c.s === "satluc") {
+      applyDamageToPlayer(q, 600, !isMe);
+      q.field.forEach((f) => (f.shield = false));
+      say(`<b>Vương Lâm · Sát Lục Ý Cảnh!</b> -600 máu đối thủ & phá sạch khiên.`);
+    } else if (c.s === "thanhthe") {
+      c.shield = true; p.lp += 500; sfx("heal");
+      say(`<b>Diệp Phàm · Thánh Thể Vô Địch!</b> Nhận Hộ thuẫn & hồi 500 máu.`);
+    } else if (c.s === "diendao") {
+      applyDamageToPlayer(p, 400, isMe);
+      applyDamageToPlayer(q, 400, !isMe);
+      p.field.forEach((f) => { if (f !== c) f.a += 350; });
+      say(`<b>Lý Hỏa Vượng · Điên Đảo Âm Dương!</b> Hai bên -400 máu, đồng minh +350 Công.`);
+    } else if (c.s === "khoixam") {
+      draw(p, isMe, 1);
+      if (q.field.length) {
+        const tgt = q.field[Math.random() * q.field.length | 0];
+        tgt.stun = 1;
+        say(`<b>Ngu Giả · Khói Xám!</b> Rút 1 lá & choáng <b>${esc(tgt.n)}</b>.`);
+      }
+    } else if (c.s === "hoalien") {
+      applyDamageToPlayer(q, 400, !isMe);
+      [...q.field].forEach((f) => hurtCard(f, 400, q, p, !isMe));
+      say(`<b>Tiêu Viêm · Phật Nộ Hỏa Liên!</b> Thiêu đốt toàn sân đối thủ.`);
+    } else if (c.s === "ngoannhan") {
+      p.lp += 400; sfx("heal");
+      p.field.forEach((f) => { f.a += 400; });
+      say(`<b>Ngoan Nhân Đại Đế · Phi Tiên!</b> Toàn phe +400 Công & hồi 400 máu.`);
+    } else if (c.s === "quynhan") {
+      applyDamageToPlayer(q, 700, !isMe);
+      if (q.field.length) {
+        const tgt = q.field[Math.random() * q.field.length | 0];
+        tgt.stun = 1;
+      }
+      say(`<b>Dương Gian · Quỷ Nhãn!</b> -700 máu thẳng & làm choáng 1 quái.`);
+    } else if (c.s === "medusa") {
+      c.shield = true;
+      applyDamageToPlayer(q, 600, !isMe);
+      say(`<b>Mỹ Đỗ Toa · Thải Lân!</b> Đối thủ -600 máu & bản thân nhận khiên.`);
+    } else if (c.s === "banghon") {
+      if (q.field.length) {
+        const tgt = q.field[Math.random() * q.field.length | 0];
+        tgt.stun = 2;
+        say(`<b>Bạch Ngưng Băng · Băng Hồn!</b> Đóng băng <b>${esc(tgt.n)}</b> 2 lượt.`);
+      }
+    } else if (c.s === "luyendan") {
+      p.lp += 900; draw(p, isMe, 1); sfx("heal");
+      say(`<b>Lý Mộ Uyển · Luyện Đan!</b> Hồi 900 máu & rút 1 lá.`);
+    } else if (c.s === "focalors") {
+      p.lp += 600;
+      if (isMe) fate = Math.min(100, fate + 15);
+      sfx("heal");
+      say(`<b>Focalors · Vũ Điệu Thủy Thần!</b> +600 máu & +15% Cải Mệnh.`);
+    } else if (c.s === "oratrice") {
+      c.shield = true;
+      sfx("shield");
+      say(`<b>Cỗ Máy Chỉ Thị · Phán Quyết!</b> Nhận Hộ thuẫn chặn đòn.`);
+    } else if (c.s === "thuylong") {
+      applyDamageToPlayer(q, 1000, !isMe);
+      say(`<b>Nước Mắt Thủy Long!</b> 3000 ATK / 300 DEF · Xuyên thẳng -1000 máu!`);
+    }
+    check67(p);
+    return true;
+  }
+
+  function hurtCard(c, dmg, owner, opp, ownerIsMe) {
+    if (dmg <= 0) return;
+    if (c.shield) {
+      c.shield = false;
+      sfx("shield");
+      say(`<b>${esc(c.n)}</b> chặn gọn đòn bằng Hộ thuẫn!`);
+      return;
+    }
+    c.h -= dmg;
+    if (c.h <= 0) {
+      const idx = owner.field.indexOf(c);
+      if (idx >= 0) owner.field.splice(idx, 1);
+      applyDamageToPlayer(owner, Math.abs(c.h), ownerIsMe);
+      if (c.s === "toang") {
+        applyDamageToPlayer(owner, 500, ownerIsMe);
+        applyDamageToPlayer(opp, 500, !ownerIsMe);
+        say(`<b>Toang Rồi!</b> Cả hai bên mất thêm 500 máu.`);
+      } else if (c.s === "xuanthu") {
+        draw(owner, ownerIsMe, 2);
+        if (ownerIsMe) fate = Math.min(100, fate + 25);
+        say(`<b>Phương Nguyên · Xuân Thu Thiền!</b> Rút 2 lá & +25% Cải Mệnh.`);
+      }
+    }
+  }
+
+  function strike(att, tgt, p, q, pIsMe) {
+    if (att.s === "chill" || att.stun > 0) return;
+    att.used = true;
+    sfx("hit");
+    if (!tgt) {
+      applyDamageToPlayer(q, att.a, !pIsMe);
+      return;
+    }
+    // Ủa Alo: 50% đổi mục tiêu ngẫu nhiên
+    if (tgt.s === "ualo" && q.field.length > 1 && Math.random() < 0.5) {
+      const others = q.field.filter((x) => x !== tgt);
+      tgt = others[Math.random() * others.length | 0];
+      say(`<b>Ủa Alo?</b> Đòn đánh trượt sang <b>${esc(tgt.n)}</b>!`);
+    }
+    hurtCard(tgt, att.a, q, p, !pIsMe);
+    hurtCard(att, tgt.a, p, q, pIsMe);
+  }
+
+  function makeCardEl(c, onClick, cls = "") {
+    const e = document.createElement("div");
+    e.className = "card " + cls + (c ? "" : " empty");
+    if (c) {
+      if (c.pack === "meme") e.classList.add("meme");
+      if (c.pack === "custom") e.classList.add("custom");
+      if (c.pack === "legend") e.classList.add("legend");
+      if (c.fresh) { e.classList.add("pop"); c.fresh = false; }
+      if (c.stun > 0) e.classList.add("stunned");
+      const artHtml = c.img
+        ? `<img src="${esc(c.img)}" alt="" onerror="this.outerHTML='<div class=cglyph>${esc(c.g)}</div>'">`
+        : `<div class="cglyph">${esc(c.g)}</div>`;
+      e.innerHTML = `
+        ${c.shield ? '<span class="shield-dot"></span>' : ""}
+        <div class="cname">${esc(c.n)}</div>
+        <div class="cart">${artHtml}</div>
+        <div class="cskill">${esc((SK[c.s] || SK.none)[0])}</div>
+        <div class="cstat">${c.a} / ${c.h}</div>`;
+    }
+    e.onclick = onClick;
+    return e;
+  }
+
+  function countExodia(p) {
+    const owned = new Set();
+    p.hand.concat(p.field).forEach((c) => { if (EXODIA_NAMES.has(c.n)) owned.add(c.n); });
+    return owned.size;
+  }
+
+  function findTribute(p, name) {
+    const fi = p.field.findIndex((c) => c.n === name);
+    if (fi >= 0) return { where: "field", idx: fi };
+    const hi = p.hand.findIndex((c) => c.n === name);
+    if (hi >= 0) return { where: "hand", idx: hi };
+    return null;
+  }
+  function canSummonThuyLong() {
+    return Boolean(findTribute(me, "Focalors") && findTribute(me, "Cỗ Máy Chỉ Thị"));
+  }
+  function removeTribute(p, name) {
+    const loc = findTribute(p, name);
+    if (!loc) return;
+    p[loc.where].splice(loc.idx, 1);
+  }
+  $("btn-ritual").onclick = () => {
+    if (busy || !canSummonThuyLong()) return;
+    removeTribute(me, "Focalors");
+    removeTribute(me, "Cỗ Máy Chỉ Thị");
+    if (me.field.length >= 5) me.field.shift();
+    const dragon = { ...THUY_LONG_CARD, uid: Math.random().toString(36).slice(2), used: false, shield: false, born: turn, stun: 0, fresh: true };
+    me.field.push(dragon);
+    applyDamageToPlayer(ai, 1000, false);
+    sfx("fate");
+    flySticker("NƯỚC MẮT THỦY LONG! 3000/300");
+    showCard(dragon, true);
+    render();
+    checkOver();
+  };
+
+  function render() {
+    $("el").textContent = Math.max(0, ai.lp);
+    $("ml").textContent = Math.max(0, me.lp);
+    $("eb").style.width = Math.max(0, Math.min(100, ai.lp / 50)) + "%";
+    $("mb").style.width = Math.max(0, Math.min(100, me.lp / 50)) + "%";
+    $("fb").style.width = Math.min(100, fate) + "%";
+    $("btn-fate").disabled = busy || fateUsed || fate < 100;
+    $("btn-fate").textContent = fateUsed ? "Đã dùng" : fate >= 100 ? "ĐỔI!" : `${fate}%`;
+    const exCnt = countExodia(me);
+    $("turn-lbl").textContent = exCnt > 0 ? `Lượt ${turn} · Exodia ${exCnt}/5` : `Lượt ${turn}`;
+    $("btn-ritual").style.display = canSummonThuyLong() ? "inline-block" : "none";
+    $("end").disabled = busy;
+    $("old").disabled = busy || gameCd > 0;
+    $("old").textContent = gameCd ? `Chờ ${gameCd}` : "Ngàn năm";
+    $("btn-mute").textContent = muted ? "🔇" : "🔊";
+    $("btn-3d").style.opacity = arena3dEnabled ? "1" : "0.45";
+
+    const fillRow = (id, list, count, fn, clsFn) => {
+      const r = $(id);
+      r.innerHTML = "";
+      for (let i = 0; i < count; i++) {
+        const c = list[i] || null;
+        r.append(makeCardEl(c, () => fn(c), c ? clsFn(c) : ""));
+      }
+    };
+    fillRow("foe", ai.field, 5, hitFoe, (c) => (sel && !(c.s === "chill" && c.born === turn) ? "target" : ""));
+    fillRow("field", me.field, 5, pickMine, (c) => (c === sel ? "sel" : (c.used || c.s === "chill" ? "used" : "")));
+    fillRow("hand", me.hand, me.hand.length, playHand, () => "");
+  }
+
+  function playHand(c) {
+    if (busy || !c) return;
+    showCard(c, true);
+    if (played || me.field.length >= 5) { sfx("tap"); return; }
+    const ok = summon(me, ai, me.hand.indexOf(c), true);
+    if (ok) played = true;
+    render();
+    checkOver();
+  }
+
+  function pickMine(c) {
+    if (busy || !c) return;
+    showCard(c, true);
+    if (c.s === "chill") { say("<b>Capybara Chill</b> không thích đánh ai đâu."); return sfx("tap"); }
+    if (c.stun > 0) { say(`<b>${esc(c.n)}</b> đang bị choáng!`); return sfx("bad"); }
+    if (c.used) { sfx("tap"); return; }
+    if (c.s === "bay" || c.s === "thuylong" || !ai.field.length) {
+      strike(c, null, me, ai, true);
+      sel = null;
+    } else {
+      sel = sel === c ? null : c;
+      sfx("tap");
+    }
+    render();
+    checkOver();
+  }
+
+  function hitFoe(t) {
+    if (busy || !t) return;
+    if (!sel) { showCard(t, false); sfx("tap"); return; }
+    if (t.s === "chill" && t.born === turn) {
+      sfx("bad");
+      say("Lượt đầu không ai nỡ đánh <b>Capybara Chill</b>!");
+      return;
+    }
+    strike(sel, t, me, ai, true);
+    sel = null;
+    render();
+    checkOver();
+  }
+
+  function checkOver() {
+    if (countExodia(me) >= 5) {
+      busy = true;
+      sfx("win");
+      flySticker("EXODIA — HỦY DIỆT!");
+      modal(`
+        <h2>EXODIA TOÀN PHONG ẤN!</h2>
+        <p>Bạn đã gom đủ cả 5 mảnh <b>Exodia</b> — THẮNG NGAY LẬP TỨC!</p>
+        <div class="modal-actions"><button class="btn btn-gold" id="again">Chơi lại</button></div>
+      `);
+      $("again").onclick = () => { $("d").close(); start(false); };
+      return true;
+    }
+    if (me.lp > 0 && ai.lp > 0) return false;
+    busy = true;
+    const win = ai.lp <= 0;
+    sfx(win ? "win" : "lose");
+    modal(`
+      <h2>${win ? "Bạn thắng" : "Còn đúng cái nịt"}</h2>
+      <p>${win ? "Định mệnh đã nghiêng về phía bạn." : "Lần này hơi toang — thử lại ván nữa xem sao."}</p>
+      <div class="modal-actions"><button class="btn btn-gold" id="again">Chơi lại</button></div>
+    `);
+    $("again").onclick = () => { $("d").close(); start(false); };
+    return true;
+  }
+
+  // ---- Nghịch thiên cải mệnh ----
+  $("btn-fate").onclick = () => {
+    if (busy || fateUsed || fate < 100) return;
+    fateUsed = true;
+    fate = 0;
+    const n = me.hand.length;
+    me.hand = [];
+    draw(me, true, Math.max(4, n));
+    sfx("fate");
+    flySticker("NGHỊCH THIÊN CẢI MỆNH!");
+    say("<b>Nghịch thiên cải mệnh!</b> Đã đổi toàn bộ bài trên tay.");
+    render();
+  };
+
+  // ---- Kết thúc lượt & AI đi ----
+  $("end").onclick = () => {
+    if (busy) return;
+    busy = true; sel = null;
+    sfx("tap");
+    say("Đối thủ đang suy nghĩ…");
+    render();
+    setTimeout(() => {
+      ai.field.forEach((c) => {
+        c.used = false;
+        if (c.stun > 0) c.stun--;
+        if (c.s === "sahur" && (turn - c.born) > 0 && (turn - c.born) % 2 === 0 && me.field.length) {
+          const tgt = me.field[Math.random() * me.field.length | 0];
+          tgt.stun = 1;
+          say(`<b>Sahur</b> gõ mõ làm <b>${esc(tgt.n)}</b> choáng 1 lượt!`);
+        }
+      });
+      draw(ai, false, 1);
+      if (ai.hand.length && ai.field.length < 5) {
+        const idx = ai.hand.reduce((best, c, i, arr) => (c.a > arr[best].a ? i : best), 0);
+        summon(ai, me, idx, false);
+      }
+      [...ai.field].forEach((a) => {
+        if (!ai.field.includes(a) || a.used || a.s === "chill" || a.stun > 0) return;
+        const valid = me.field.filter((x) => !(x.s === "chill" && x.born === turn));
+        const tgt = a.s === "bay" || !valid.length
+          ? null
+          : valid.find((x) => x.h <= a.a) || valid[0];
+        strike(a, tgt, ai, me, false);
+      });
+      turn++;
+      played = false;
+      busy = false;
+      gameCd = Math.max(0, gameCd - 1);
+      me.field.forEach((c) => {
+        c.used = false;
+        if (c.stun > 0) c.stun--;
+        if (c.s === "sahur" && (turn - c.born) > 0 && (turn - c.born) % 2 === 0 && ai.field.length) {
+          const tgt = ai.field[Math.random() * ai.field.length | 0];
+          tgt.stun = 1;
+          say(`<b>Sahur</b> gõ mõ làm <b>${esc(tgt.n)}</b> choáng 1 lượt!`);
+        }
+      });
+      draw(me, true, 1);
+      render();
+      checkOver();
+    }, 520);
+  };
+
+  // ---- Modal helpers ----
+  const dlg = $("d");
+  dlg.addEventListener("cancel", (e) => e.preventDefault());
+  function modal(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+  const closeBtn = `<button class="btn" id="m-close">Đóng</button>`;
+  const bindClose = () => { const b = $("m-close"); if (b) b.onclick = () => dlg.close(); };
+
+  // ---- Sticker bay ----
+  function flySticker(text) {
+    const el = document.createElement("div");
+    el.className = "fly-sticker";
+    el.textContent = text;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1500);
+  }
+  const stkWrap = $("stickers");
+  STICKERS.forEach((txt) => {
+    const b = document.createElement("button");
+    b.className = "stk-btn";
+    b.textContent = txt;
+    b.onclick = () => { sfx("sticker"); flySticker(txt); };
+    stkWrap.appendChild(b);
+  });
+
+  // ---- Trò ngàn năm ----
+  function gameReward(win) {
+    if (win) { me.lp += 800; draw(me, true, 1); sfx("win"); }
+    else sfx("lose");
+    gameCd = 3;
+    render();
+    modal(`<h3>${win ? "Thắng! +800 máu & rút 1 lá" : "Thua! Không được gì"}</h3><div class="modal-actions">${closeBtn}</div>`);
+    bindClose();
+  }
+  $("old").onclick = () => {
+    sfx("tap");
+    modal(`
+      <h3>Trò Ngàn Năm</h3>
+      <p>Thắng nhận ngay <b>+800 máu</b> và <b>rút 1 lá bài</b>. Hồi chiêu 3 lượt.</p>
+      <div class="modal-actions">
+        <button class="btn btn-gold" id="rps">Oẳn tù tì</button>
+        <button class="btn btn-cyan" id="nim">Bốc sỏi</button>
+        ${closeBtn}
+      </div>
+    `);
+    bindClose();
+    $("rps").onclick = () => playRps("Ra gì nào?");
+    $("nim").onclick = () => playNim(13 + (Math.random() * 3 | 0), "Bốc 1 đến 3 viên. Ai bốc viên cuối thì thắng.");
+  };
+  function playRps(msg) {
+    const v = ["Búa", "Bao", "Kéo"];
+    modal(`<h3>${esc(msg)}</h3><div class="modal-actions">${v.map((x, i) => `<button class="btn btn-cyan" data-i="${i}">${x}</button>`).join("")}</div>`);
+    gameCd = 3; render();
+    dlg.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => {
+      const m = +b.dataset.i, k = Math.random() * 3 | 0;
+      if (m === k) { sfx("tap"); playRps(`Hòa (${v[k]}), ra lại!`); }
+      else gameReward((m - k + 3) % 3 === 1);
+    }));
+  }
+  function playNim(n, msg) {
+    gameCd = 3; render();
+    modal(`<h3>Còn ${n} viên sỏi</h3><p>${esc(msg)}</p><div class="modal-actions">${[1, 2, 3].filter((k) => k <= n).map((k) => `<button class="btn btn-gold" data-k="${k}">Bốc ${k}</button>`).join("")}</div>`);
+    dlg.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => {
+      let r = n - +b.dataset.k;
+      if (!r) return gameReward(true);
+      let k = r % 4;
+      if (!k || Math.random() < 0.25) k = 1 + (Math.random() * Math.min(3, r) | 0);
+      r -= k;
+      if (!r) return gameReward(false);
+      sfx("tap");
+      playNim(r, `Đối thủ bốc ${k} viên.`);
+    }));
+  }
+
+  // ---- Bịa bài (Custom Card + ghép luật) ----
+  $("make").onclick = () => {
+    sfx("tap");
+    modal(`
+      <h3>Bịa bài & Trình luật</h3>
+      <input id="cn" maxlength="14" placeholder="Tên lá bài (ít nhất 3 ký tự)" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input id="ca" type="number" placeholder="Công (100-2500)" />
+        <input id="ch" type="number" placeholder="Máu (100-2500)" />
+      </div>
+      <select id="cs">${Object.entries(SK).map(([k, v]) => `<option value="${k}">${v[0]} (+${v[1]} điểm): ${v[2]}</option>`).join("")}</select>
+      <p id="cm">Cân bằng: Công + Máu + Điểm kỹ năng phải từ <b>2000 đến 3200</b>.</p>
+      <div class="modal-actions"><button class="btn btn-gold" id="cok">Trình luật</button>${closeBtn}</div>
+    `);
+    bindClose();
+    $("cok").onclick = () => {
+      const n = $("cn").value.trim(), a = +$("ca").value, h = +$("ch").value, s = $("cs").value;
+      const t = a + h + SK[s][1];
+      const bad =
+        n.length < 3 ? "Ảo thật đấy! Tên cần ít nhất 3 ký tự." :
+        CORE.concat(MEME, custom).some((c) => c.n.toLowerCase() === n.toLowerCase()) ? "Ảo thật đấy! Tên này đã có rồi." :
+        !(a >= 100 && a <= 2500 && h >= 100 && h <= 2500) ? "Ảo thật đấy! Công và máu phải từ 100 đến 2500." :
+        t > 3200 ? `Ảo thật đấy! Mạnh quá (${t}/3200 điểm).` :
+        t < 2000 ? `Ảo thật đấy! Yếu quá (${t}/2000 điểm tối thiểu).` :
+        custom.length >= 8 ? "Đã đạt giới hạn 8 lá tự chế." : "";
+      if (bad) { sfx("bad"); $("cm").innerHTML = `<span style="color:var(--rose);font-weight:700">${esc(bad)}</span>`; return; }
+      const c = makeCard(n, "★", a, h, s, "cards/5405694.jpg", "custom");
+      custom.push(c);
+      try { localStorage.setItem("tm_custom", JSON.stringify(custom)); } catch {}
+      if (me.hand.length < 5) me.hand.push({ ...c, uid: Math.random().toString(36).slice(2) });
+      sfx("summon");
+      render();
+      modal(`<h3>Luật đã ghi nhận “${esc(n)}”</h3><p>Tổng điểm: ${t} · Đã thêm vào bộ bài của bạn.</p><div class="modal-actions">${closeBtn}</div>`);
+      bindClose();
+    };
+  };
+
+  // ---- Menu Khác (Quẻ mỗi ngày / Gói Meme / Xóa bài tự chế) ----
+  $("btn-menu").onclick = () => {
+    sfx("tap");
+    const f = getTodayFortune();
+    modal(`
+      <h3>Túc Mệnh</h3>
+      <div class="fortune-pill">${f ? `Quẻ hôm nay: ${esc(f.name)}` : "Chưa rút quẻ hôm nay"}</div>
+      <p>${f ? esc(f.desc) : "Mỗi ngày rút 1 quẻ để nhận hiệu ứng ở trận kế tiếp."}</p>
+      <div class="modal-actions" style="margin-bottom:1.2vh">
+        ${!f ? `<button class="btn btn-gold" id="m-fortune">Rút quẻ hôm nay</button>` : ""}
+        <button class="btn btn-gold" id="m-legend">Huyền Huyễn: ${legendOn ? "BẬT" : "TẮT"}</button>
+        <button class="btn btn-gold" id="m-exodia">Exodia: ${exodiaOn ? "BẬT" : "TẮT"}</button>
+        <button class="btn btn-cyan" id="m-meme">Gói Meme: ${memeOn ? "BẬT" : "TẮT"}</button>
+        <button class="btn btn-rose" id="m-restart">Ván mới</button>
+        ${closeBtn}
+      </div>
+    `);
+    bindClose();
+    if ($("m-fortune")) {
+      $("m-fortune").onclick = () => {
+        const nf = rollFortune();
+        modal(`<h3>Quẻ ${esc(nf.name)}</h3><p>${esc(nf.desc)}</p><div class="modal-actions"><button class="btn btn-gold" id="m-apply">Bắt đầu trận với quẻ này</button>${closeBtn}</div>`);
+        bindClose();
+        $("m-apply").onclick = () => { dlg.close(); start(true); };
+      };
+    }
+    $("m-legend").onclick = () => {
+      legendOn = !legendOn;
+      localStorage.setItem("tm_legend", legendOn ? "1" : "0");
+      $("m-legend").textContent = `Huyền Huyễn: ${legendOn ? "BẬT" : "TẮT"}`;
+      sfx("tap");
+    };
+    $("m-exodia").onclick = () => {
+      exodiaOn = !exodiaOn;
+      localStorage.setItem("tm_exodia", exodiaOn ? "1" : "0");
+      $("m-exodia").textContent = `Exodia: ${exodiaOn ? "BẬT" : "TẮT"}`;
+      sfx("tap");
+    };
+    $("m-meme").onclick = () => {
+      memeOn = !memeOn;
+      localStorage.setItem("tm_meme", memeOn ? "1" : "0");
+      $("m-meme").textContent = `Gói Meme: ${memeOn ? "BẬT" : "TẮT"}`;
+      sfx("tap");
+    };
+    $("m-restart").onclick = () => { dlg.close(); start(false); };
+  };
+
+  $("btn-mute").onclick = () => {
+    muted = !muted;
+    localStorage.setItem("tm_muted", muted ? "1" : "0");
+    render();
+  };
+
+  // =========================================================================
+  // 5. ĐẤU TRƯỜNG TINH CẦU 3D (tích hợp từ map-vu-tru.html, offline Three.js)
+  // =========================================================================
+  let arena3dEnabled = localStorage.getItem("tm_3d") !== "0";
+  let R3 = null;
+  function init3D() {
+    if (!arena3dEnabled || typeof THREE === "undefined") return;
+    try {
+      const T = THREE;
+      const canvas = $("bg3d");
+      R3 = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      R3.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      const S = new T.Scene();
+      const C = new T.PerspectiveCamera(45, 1, 0.1, 400);
+      const W = new T.Group();
+      S.add(W);
+      S.add(new T.HemisphereLight(0x9fb4d8, 0x0c0a14, 0.6));
+      const sun = new T.DirectionalLight(0xffe2b8, 1.25);
+      sun.position.set(6, 9, 4);
+      S.add(sun);
+
+      const mat = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55 }, o));
+      const add = (g, m, x = 0, y = 0, z = 0, p = W) => { const n = new T.Mesh(g, m); n.position.set(x, y, z); p.add(n); return n; };
+
+      // Sàn đấu trường
+      add(new T.CylinderGeometry(7, 6.2, 0.5, 48), mat(0x171a26, { metalness: 0.65, roughness: 0.4 }));
+      add(new T.ConeGeometry(6, 4, 8), mat(0x26252e, { flatShading: true, roughness: 0.95 }), 0, -2.25).rotation.x = Math.PI;
+      const ring = (r, c, y, w = 0.07) => { const n = add(new T.TorusGeometry(r, w, 8, 90), new T.MeshBasicMaterial({ color: c }), 0, y); n.rotation.x = Math.PI / 2; return n; };
+      ring(7, 0xc9a24b, 0.28, 0.13);
+      ring(6.6, 0x6a5428, 0.28, 0.04);
+      ring(2, 0xc9a24b, 0.27, 0.05);
+      ring(1.4, 0x4bb8d8, 0.27, 0.03);
+
+      // Vòng ma thuật
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 512;
+      const x2 = cv.getContext("2d");
+      x2.translate(256, 256);
+      x2.strokeStyle = x2.fillStyle = "#e8c873";
+      for (const [r, w] of [[248, 4], [232, 1.5], [198, 2], [105, 3]]) { x2.lineWidth = w; x2.beginPath(); x2.arc(0, 0, r, 0, 7); x2.stroke(); }
+      x2.lineWidth = 1.5;
+      for (const step of [5, 4]) { x2.beginPath(); for (let i = 0; i <= 12; i++) { const a = i * step * Math.PI / 6; x2.lineTo(Math.cos(a) * 198, Math.sin(a) * 198); } x2.stroke(); }
+      const floor = add(new T.CircleGeometry(6.9, 64), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, opacity: 0.45, depthWrite: false }), 0, 0.262);
+      floor.rotation.x = -Math.PI / 2;
+
+      // Pha lê 4 góc
+      const gems = [0, 1, 2, 3].map((i) => {
+        const a = Math.PI / 4 + i * Math.PI / 2;
+        const g = add(new T.OctahedronGeometry(0.5), mat(0x2f8fb8, { emissive: 0x2f8fb8, emissiveIntensity: 0.65, flatShading: true }), Math.cos(a) * 8.4, 1.3, Math.sin(a) * 8.4);
+        g.scale.y = 1.8;
+        return g;
+      });
+
+      // Thiên hà & hố đen
+      const mix = (a, b, k) => new T.Color(a).lerp(new T.Color(b), k);
+      const cloud = (count, fn, size, p) => {
+        const pos = [], col = [];
+        for (let i = 0; i < count; i++) { const [x, y, z, c] = fn(i); pos.push(x, y, z); col.push(c.r, c.g, c.b); }
+        const g = new T.BufferGeometry();
+        g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+        g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+        const m = new T.Points(g, new T.PointsMaterial({ size, vertexColors: true, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+        p.add(m); return m;
+      };
+      const galaxy = new T.Group(); galaxy.position.set(-22, 3, -34); galaxy.rotation.set(0.9, 0, 0.3); W.add(galaxy);
+      const spin = cloud(2600, (i) => { const k = Math.random() ** 1.5, r = k * 17, a = (i % 3) * 2.094 + k * 6 + (Math.random() - 0.5) * 0.7; return [Math.cos(a) * r, (Math.random() - 0.5) * (1.5 - k), Math.sin(a) * r, mix(0xfff1c4, 0x3f6fb5, k)]; }, 0.35, galaxy);
+
+      const hole = new T.Group(); hole.position.set(23, 2, -30); hole.rotation.set(0.35, 0, -0.3); W.add(hole);
+      add(new T.SphereGeometry(2.8, 24, 18), new T.MeshBasicMaterial({ color: 0 }), 0, 0, 0, hole);
+      add(new T.TorusGeometry(3.0, 0.11, 8, 64), new T.MeshBasicMaterial({ color: 0xfff0c8 }), 0, 0, 0, hole);
+      const disk = cloud(2200, () => { const k = Math.random() ** 2, r = 3.6 + k * 7.5, a = Math.random() * 6.283; return [Math.cos(a) * r, (Math.random() - 0.5) * 0.25, Math.sin(a) * r, mix(0xffe9b0, 0xd93a14, Math.sqrt(k))]; }, 0.32, hole);
+
+      // Sao nền
+      const sv = [];
+      for (let i = 0; i < 900; i++) {
+        const p = new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(60 + Math.random() * 90);
+        sv.push(p.x, p.y, p.z);
+      }
+      const stars = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(sv, 3)), new T.PointsMaterial({ color: 0xfff4d6, size: 0.45 }));
+      S.add(stars);
+
+      // Vành đai thiên thạch
+      const belt = new T.InstancedMesh(new T.DodecahedronGeometry(0.16), mat(0x6d665f, { flatShading: true, roughness: 1 }), 140);
+      const o = new T.Object3D();
+      for (let i = 0; i < 140; i++) {
+        const a = Math.random() * 6.283, r = 10 + Math.random() * 2.4;
+        o.position.set(Math.cos(a) * r, -1.2 + (Math.random() - 0.5), Math.sin(a) * r);
+        o.rotation.set(a, r, i); o.scale.setScalar(0.35 + Math.random() ** 2 * 1.4); o.updateMatrix();
+        belt.setMatrixAt(i, o.matrix);
+      }
+      W.add(belt);
+
+      // Xoay nhẹ khi kéo vùng trống
+      let yaw = 0, px = null;
+      canvas.onpointerdown = (e) => { px = e.clientX; };
+      window.addEventListener("pointerup", () => { px = null; });
+      window.addEventListener("pointermove", (e) => { if (px !== null) { yaw += (e.clientX - px) * 0.005; px = e.clientX; } });
+
+      const size = () => {
+        if (!R3) return;
+        R3.setSize(innerWidth, innerHeight);
+        C.aspect = innerWidth / innerHeight;
+        C.position.set(0, 10.5, 19);
+        C.lookAt(0, 1.8, 0);
+        C.updateProjectionMatrix();
+      };
+      addEventListener("resize", size);
+      size();
+
+      R3.setAnimationLoop((ms) => {
+        if (!arena3dEnabled) return;
+        const t = ms / 1000;
+        W.rotation.y = yaw + Math.sin(t * 0.14) * 0.12;
+        spin.rotation.y = t * 0.04;
+        disk.rotation.y = -t * 0.25;
+        floor.rotation.z = t * 0.05;
+        belt.rotation.y = t * 0.04;
+        stars.rotation.y = t * 0.007;
+        gems.forEach((g, i) => { g.rotation.y = t; g.position.y = 1.3 + Math.sin(t * 1.5 + i) * 0.3; });
+        R3.render(S, C);
+      });
+    } catch { R3 = null; }
+  }
+
+  $("btn-3d").onclick = () => {
+    arena3dEnabled = !arena3dEnabled;
+    localStorage.setItem("tm_3d", arena3dEnabled ? "1" : "0");
+    if (arena3dEnabled && !R3) init3D();
+    else if (!arena3dEnabled && R3) {
+      const ctx = R3.getContext();
+      if (ctx) ctx.clear(ctx.COLOR_BUFFER_BIT);
+    }
+    render();
+  };
+
+  // Khởi động
+  init3D();
+  start(false);
+  if (!getTodayFortune()) {
+    setTimeout(() => {
+      modal(`
+        <h3>Quẻ Đầu Ngày</h3>
+        <p>Rút 1 quẻ mỗi ngày để nhận lộc cho trận mở màn của bạn.</p>
+        <div class="modal-actions">
+          <button class="btn btn-gold" id="f-roll">Rút quẻ</button>
+          ${closeBtn}
+        </div>
+      `);
+      bindClose();
+      $("f-roll").onclick = () => {
+        const nf = rollFortune();
+        modal(`<h3>Quẻ ${esc(nf.name)}</h3><p>${esc(nf.desc)}</p><div class="modal-actions"><button class="btn btn-gold" id="f-go">Vào trận ngay</button></div>`);
+        $("f-go").onclick = () => { dlg.close(); start(true); };
+      };
+    }, 350);
+  }
+})();
+</script>
+</body>
+</html>
