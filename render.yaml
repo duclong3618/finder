@@ -1,0 +1,22 @@
+# Triển khai server Friendly lên Render (cloud) bằng Docker.
+# Cách dùng: Render → New → Blueprint → chọn repo duclong3618/finder.
+# Ứng dụng miễn phí: không cần cấu hình thanh toán hay Telegram.
+# Dữ liệu Friendly lưu trên MongoDB Atlas (gói M0 miễn phí), nên web service
+# dùng được gói free của Render và không cần ổ đĩa bền.
+services:
+  - type: web
+    name: finder-friendly
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FRIENDLY_MONGODB_URI
+        sync: false
+      - key: FRIENDLY_MONGODB_DB
+        value: friendly
+      - key: DB_PATH
+        value: /app/data/licenses.db
+      - key: ADMIN_SECRET
+        generateValue: true
+      - key: HMAC_SECRET
+        generateValue: true

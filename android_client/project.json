@@ -1,0 +1,13 @@
+{
+  "name": "AutoCoreTool",
+  "main": "main.js",
+  "ignore": ["build", "dist"],
+  "packageName": "com.autocore.tool",
+  "versionName": "1.2.0",
+  "versionCode": 3,
+  "launchConfig": {
+    "hideLogs": true,
+    "splashText": "AUTO CORE // INITIALIZING",
+    "stableMode": true
+  }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AutoCore" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/bg_primary</item>
+        <item name="android:statusBarColor">@color/bg_primary</item>
+        <item name="android:navigationBarColor">@color/bg_primary</item>
+        <item name="colorPrimary">@color/accent_purple</item>
+        <item name="colorPrimaryVariant">@color/accent_purple_dim</item>
+        <item name="colorSecondary">@color/accent_cyan</item>
+        <item name="android:windowAnimationStyle">@style/WindowAnim</item>
+    </style>
+
+    <style name="WindowAnim">
+        <item name="android:activityOpenEnterAnimation">@anim/slide_up_fade</item>
+        <item name="android:activityCloseExitAnimation">@anim/slide_down_fade</item>
+    </style>
+</resources>

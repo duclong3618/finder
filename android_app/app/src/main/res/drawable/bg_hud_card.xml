@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HUD card nổi - glassmorphism dark + cyan glow -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Outer glow -->
+    <item>
+        <shape>
+            <solid android:color="#00000000"/>
+            <stroke android:width="1.5dp" android:color="#4400D4FF"/>
+            <corners android:radius="22dp"/>
+        </shape>
+    </item>
+    <!-- Glass body -->
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape>
+            <gradient
+                android:startColor="#EE0E0B1A"
+                android:endColor="#EE130F1E"
+                android:angle="135"/>
+            <stroke android:width="1dp" android:color="#8800D4FF"/>
+            <corners android:radius="20dp"/>
+        </shape>
+    </item>
+</layer-list>

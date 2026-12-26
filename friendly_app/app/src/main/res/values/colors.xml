@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design Tokens — Friendly (Cosmic Glassmorphism · Soft Neo-Brutalism · Minimal Dark) -->
+    <color name="bg_0">#050816</color>
+    <color name="bg_1">#0C1230</color>
+    <color name="bg_2">#090D24</color>
+
+    <color name="glass">#1494A3FF</color>
+    <color name="glass_strong">#2494A3FF</color>
+    <color name="glass_hover">#2E94A3FF</color>
+    <color name="stroke">#2EBEC8FF</color>
+    <color name="stroke_strong">#4DBEC8FF</color>
+
+    <color name="text">#EEF1FF</color>
+    <color name="muted">#A0A8CC</color>
+    <color name="faint">#6E769C</color>
+
+    <color name="mint">#8EF0C0</color>
+    <color name="mint_deep">#3ECF96</color>
+    <color name="lavender">#B9A7FF</color>
+    <color name="lavender_deep">#7C5CFF</color>
+    <color name="sky">#7CD6FF</color>
+    <color name="peach">#FFB38A</color>
+    <color name="rose">#FF8FB1</color>
+    <color name="amber">#FFD27A</color>
+    <color name="danger">#FF7B8F</color>
+    <color name="danger_text">#FFC0C9</color>
+
+    <!-- Gradient thanh trượt cosmic (xanh lá → xanh ngọc → xanh dương → tím) -->
+    <color name="grad_start">#5ED39B</color>
+    <color name="grad_teal">#22B8A0</color>
+    <color name="grad_blue">#2A9DF4</color>
+    <color name="grad_end">#7C5CFF</color>
+
+    <color name="ink">#06261F</color>
+    <color name="ink_lav">#14103A</color>
+    <color name="avatar_ink">#0D1233</color>
+    <color name="input_bg">#8C080C22</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="transparent">#00000000</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Friendly</string>
+    <string name="app_tagline">Chia sẻ vị trí bạn bè</string>
+    <string name="app_version">Friendly 1.0.0</string>
+</resources>

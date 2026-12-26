@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="GlassCardView">
+        <attr name="gcRadius" format="dimension" />
+        <attr name="gcClip" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="AvatarView">
+        <attr name="avName" format="string" />
+        <attr name="avTone" format="integer" />
+        <attr name="avOnline" format="boolean" />
+        <attr name="avRing" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="IconView">
+        <attr name="iconName" format="string" />
+        <attr name="iconTint" format="color" />
+        <attr name="iconStroke" format="dimension" />
+    </declare-styleable>
+    <declare-styleable name="SkeletonView">
+        <attr name="skCorner" format="dimension" />
+        <attr name="skCircle" format="boolean" />
+    </declare-styleable>
+</resources>
