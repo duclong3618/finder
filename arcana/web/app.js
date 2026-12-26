@@ -638,6 +638,7 @@ function renderTopbar() {
         <button class="nav-btn ${S.tab === "settings" ? "active" : ""}" data-tab="settings">Cài Đặt</button>
       </nav>
       <div class="row" style="gap:6px">
+        <button class="btn btn-ghost btn-sm" id="btn-bg3d" title="Bật/tắt map nền tinh cầu 3D">${(window.TucMenhBg3D ? window.TucMenhBg3D.isEnabled() : localStorage.getItem("tm_bg3d") !== "0") ? "🌌 3D" : "2D"}</button>
         <button class="btn btn-ghost btn-sm" id="btn-mute" title="Bật/tắt âm thanh">${S.muted ? "🔇" : "🔊"}</button>
         <span class="badge gold ${rankClass(u.rank)}">★ ${esc(u.rating)} (${esc(u.rank)})</span>
       </div>
@@ -645,6 +646,14 @@ function renderTopbar() {
 }
 
 function bindTopbar() {
+  const b3d = document.getElementById("btn-bg3d");
+  if (b3d) b3d.onclick = () => {
+    const next = !(window.TucMenhBg3D ? window.TucMenhBg3D.isEnabled() : localStorage.getItem("tm_bg3d") !== "0");
+    if (window.TucMenhBg3D) window.TucMenhBg3D.setEnabled(next);
+    else localStorage.setItem("tm_bg3d", next ? "1" : "0");
+    toast(next ? "Đã bật Map nền tinh cầu 3D!" : "Đã tắt nền 3D (tiết kiệm pin).");
+    render();
+  };
   const mute = document.getElementById("btn-mute");
   if (mute) mute.onclick = () => {
     S.muted = !S.muted;
@@ -1378,7 +1387,14 @@ function renderSettings() {
           </form>
         </div>
         <div class="panel">
-          <h3 style="margin:0 0 12px;color:#fda4af">Quản lý phiên & Tài khoản</h3>
+          <h3 style="margin:0 0 12px;color:#fda4af">Quản lý phiên & Giao diện</h3>
+          <div class="between mb-2" style="padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.58);border:1px solid #fff">
+            <div>
+              <strong>Map nền Tinh Cầu 3D</strong>
+              <div class="muted" style="font-size:11.5px">Đảo nổi, thiên hà, hố đen & tinh thể (Soft Glass). Tắt nếu máy yếu.</div>
+            </div>
+            <button class="btn btn-cyan btn-sm" id="s-btn-bg3d">${(window.TucMenhBg3D ? window.TucMenhBg3D.isEnabled() : localStorage.getItem("tm_bg3d") !== "0") ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
+          </div>
           <p class="muted">Lưu ý: Nhập sai mật khẩu 3 lần ở màn hình đăng nhập sẽ kích hoạt khóa bảo mật bắt giải bài vi tích phân.</p>
           <div class="row mt-2">
             <button class="btn btn-ghost" id="btn-logout">Đăng xuất</button>
@@ -1391,6 +1407,14 @@ function renderSettings() {
 }
 
 function bindSettings() {
+  const s3d = document.getElementById("s-btn-bg3d");
+  if (s3d) s3d.onclick = () => {
+    const next = !(window.TucMenhBg3D ? window.TucMenhBg3D.isEnabled() : localStorage.getItem("tm_bg3d") !== "0");
+    if (window.TucMenhBg3D) window.TucMenhBg3D.setEnabled(next);
+    else localStorage.setItem("tm_bg3d", next ? "1" : "0");
+    toast(next ? "Đã bật Map nền tinh cầu 3D!" : "Đã tắt nền 3D.");
+    render();
+  };
   document.getElementById("form-name").onsubmit = async (e) => {
     e.preventDefault();
     try { S.user = await api("/me", { method: "PATCH", body: { display_name: document.getElementById("s-dname").value } }); toast("Đã cập nhật tên."); render(); }
