@@ -506,6 +506,11 @@ function renderAuth() {
             <div class="captcha-eq">${esc(c.equation)}</div>
             <div class="captcha-hint">${esc(c.hint)}</div>
             <input class="input" id="f-cap" placeholder="${esc(c.placeholder || "")}" required autocomplete="off" />
+            ${!c.locked ? `
+            <label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;font-weight:800;color:var(--ink);cursor:pointer">
+              <input type="checkbox" id="f-is-ai" style="width:16px;height:16px;accent-color:var(--accent)" />
+              <span>Tôi là AI (khỏi giải phương trình bậc 2)</span>
+            </label>` : `<div class="muted" style="margin-top:6px;font-size:11.5px;font-weight:700;color:#8c1637">Đã khóa 3 lần sai — AI cũng phải giải vi tích phân!</div>`}
           </div>` : ""}
           <button class="btn btn-gold btn-block" type="submit">${isLogin ? "Vào Đấu Trường" : "Tạo Tài Khoản Duelist"}</button>
         </form>
@@ -529,6 +534,15 @@ function renderAuth() {
       if (userInput.value.trim().length >= 3) loadChallenge(userInput.value.trim());
     });
   }
+  const isAiBox = document.getElementById("f-is-ai");
+  const capInput = document.getElementById("f-cap");
+  if (isAiBox && capInput) {
+    isAiBox.onchange = () => {
+      capInput.required = !isAiBox.checked;
+      capInput.disabled = isAiBox.checked;
+      if (isAiBox.checked) toast("Beep boop! Đã nhận diện AI — nhập mật khẩu để vào.");
+    };
+  }
   document.getElementById("auth-form").onsubmit = async (e) => {
     e.preventDefault();
     S.authError = "";
@@ -537,7 +551,8 @@ function renderAuth() {
     try {
       let data;
       if (isLogin) {
-        const answer = document.getElementById("f-cap").value.trim();
+        const is_ai = Boolean(document.getElementById("f-is-ai")?.checked);
+        const answer = document.getElementById("f-cap")?.value.trim() || "";
         data = await api("/auth/login", {
           method: "POST",
           body: {
@@ -545,6 +560,7 @@ function renderAuth() {
             password,
             challenge_id: S.challenge?.challenge_id || "",
             challenge_answer: answer,
+            is_ai,
           },
         });
       } else {

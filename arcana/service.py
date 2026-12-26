@@ -207,6 +207,7 @@ def login(
     challenge_id: str,
     challenge_answer: str,
     client_ip: str = "",
+    is_ai: bool = False,
 ) -> Dict[str, Any]:
     database = get_db()
     uname = username.strip().lower()
@@ -216,11 +217,17 @@ def login(
     is_locked = user_locked or _is_ip_locked(database, client_ip)
     expected_kind = "calculus" if is_locked else "quadratic"
 
-    # Bắt buộc vượt qua CAPTCHA toán học trước khi cho xác thực mật khẩu
-    ok, msg = captcha.verify_and_consume(database, challenge_id, challenge_answer, expected_kind)
+    # Lựa chọn "Tôi là AI": bỏ qua phương trình bậc 2 lúc đăng nhập thường,
+    # nhưng khi đã bị khóa (sai mật khẩu 3 lần) thì AI cũng phải giải vi tích phân!
+    if is_ai and not is_locked:
+        ok, msg = True, "AI verified"
+    else:
+        ok, msg = captcha.verify_and_consume(database, challenge_id, challenge_answer, expected_kind)
     if not ok:
         next_chal = captcha.create_challenge(database, kind=expected_kind, username=uname)
         next_chal["locked"] = is_locked
+        if is_ai and is_locked:
+            msg = "AI cũng phải giải vi tích phân khi sai mật khẩu 3 lần!"
         raise ArcanaError(
             403 if is_locked else 400,
             msg,

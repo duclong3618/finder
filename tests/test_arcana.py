@@ -376,3 +376,32 @@ def test_webrtc_mic_signaling(ctx):
     assert got2["signals"] == []
 
 
+def test_im_an_ai_skips_quadratic_but_not_calculus(ctx):
+    client, _ = ctx
+    register(client, "robot", "Robot", "beepboop123")
+
+    # Đúng mật khẩu + is_ai=True -> bỏ qua phương trình bậc 2 thành công
+    ok = client.post(
+        f"{API}/auth/login",
+        json={"username": "robot", "password": "beepboop123", "is_ai": True},
+    )
+    assert ok.status_code == 200
+
+    # Sai mật khẩu 3 lần -> vẫn bị khóa vi tích phân
+    for _ in range(3):
+        res = client.post(
+            f"{API}/auth/login",
+            json={"username": "robot", "password": "wrong", "is_ai": True},
+        )
+    assert res.status_code == 423
+    assert res.json()["challenge"]["kind"] == "calculus"
+
+    # Khi đã bị khóa, is_ai=True KHÔNG được bỏ qua vi tích phân
+    blocked = client.post(
+        f"{API}/auth/login",
+        json={"username": "robot", "password": "beepboop123", "is_ai": True},
+    )
+    assert blocked.status_code == 403
+    assert "vi tích phân" in blocked.json()["detail"]
+
+

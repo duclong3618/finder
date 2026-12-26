@@ -35,8 +35,9 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=24)
     password: str = Field(..., min_length=1, max_length=128)
-    challenge_id: str = Field(..., min_length=1, max_length=128)
-    challenge_answer: str = Field(..., min_length=1, max_length=64)
+    challenge_id: str = Field(default="", max_length=128)
+    challenge_answer: str = Field(default="", max_length=64)
+    is_ai: bool = False
 
 
 class ChangePasswordRequest(BaseModel):
@@ -133,7 +134,8 @@ def register(req: RegisterRequest, request: Request):
 def login(req: LoginRequest, request: Request):
     _rate_limit(request, "login", 30, 300)
     return service.login(
-        req.username, req.password, req.challenge_id, req.challenge_answer, client_ip=_client_ip(request)
+        req.username, req.password, req.challenge_id, req.challenge_answer,
+        client_ip=_client_ip(request), is_ai=req.is_ai,
     )
 
 
