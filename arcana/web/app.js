@@ -906,32 +906,22 @@ function renderDuel() {
     </div>` : "";
 
   const emotes = st.emotes || {};
-  const emoteHtml = !isSpec && Object.keys(emotes).length ? `
-    <div class="emote-grid">
-      ${Object.entries(emotes).map(([id, label]) => `<button class="emote-btn" data-emote="${esc(id)}">${esc(label)}</button>`).join("")}
-    </div>` : "";
-
-  const micHtml = !isSpec && room.mode !== "bot" ? `
-    <div class="mic-panel">
-      <div style="display:flex;align-items:center;gap:6px;min-width:0">
-        <span class="mic-dot ${S.micActive && !S.micMuted ? "on" : ""}"></span>
-        <span style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.micActive ? (S.micMuted ? "Tắt tiếng" : S.micPeerStatus) : "Mic")}</span>
-      </div>
-      <div class="row" style="gap:3px;flex-wrap:nowrap">
-        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-ptt" title="Giữ để nói">PTT</button>` : ""}
-        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-mute">${S.micMuted ? "🔇" : "🎙"}</button>` : ""}
-        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-remote-mute" title="Tắt tiếng đối thủ">${S.remoteMuted ? "🙉" : "🔊"}</button>` : ""}
-        <button class="btn ${S.micActive ? "btn-mic-on" : "btn-cyan"} btn-sm" id="btn-mic-toggle">${S.micActive ? "Tắt" : "Bật Mic"}</button>
-      </div>
-    </div>` : "";
+  const hasEmotes = !isSpec && Object.keys(emotes).length > 0;
+  const micBar = !isSpec && room.mode !== "bot" ? `
+    <span class="mic-dot ${S.micActive && !S.micMuted ? "on" : ""}"></span>
+    ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-ptt" title="Giữ để nói">PTT</button>` : ""}
+    ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-mute">${S.micMuted ? "🔇" : "🎙"}</button>` : ""}
+    ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-remote-mute" title="Tắt tiếng đối thủ">${S.remoteMuted ? "🙉" : "🔊"}</button>` : ""}
+    <button class="btn ${S.micActive ? "btn-mic-on" : "btn-cyan"} btn-sm" id="btn-mic-toggle">${S.micActive ? "Tắt Mic" : "Mic"}</button>
+  ` : "";
 
   return `
     <div class="container">
       ${resultBanner}
-      <div class="arena">
+      <div class="arena arena-full">
         <div class="board ${S.shakeNext ? "shake" : ""}">
           <div class="lp-bar">
-            <div>
+            <div class="row" style="gap:5px;flex-wrap:nowrap">
               <strong>${esc(opp.name)}</strong>
               <span class="badge">Tay: ${opp.hand_count}</span>
               <span class="badge">Bộ: ${opp.deck_count}</span>
@@ -946,19 +936,21 @@ function renderDuel() {
 
           <div class="divider">
             <div class="row">
-              <span class="badge gold">Mã: ${esc(room.code)}</span>
-              ${isSpec ? `<span class="badge purple">ĐANG XEM</span>` : ""}
-              <span class="badge">Lượt ${st.turn}</span>
-              ${me.exodia_count > 0 ? `<span class="badge purple">Exodia ${me.exodia_count}/5</span>` : ""}
+              <span class="badge gold">${esc(room.code)}</span>
+              ${isSpec ? `<span class="badge purple">XEM</span>` : ""}
+              <span class="badge">L${st.turn}</span>
+              ${me.exodia_count > 0 ? `<span class="badge purple">Exo ${me.exodia_count}/5</span>` : ""}
               ${!st.outcome ? `<span id="turn-timer" class="badge timer-badge ${st.turn_seconds_left <= 15 ? "urgent" : ""}">⏱ ${st.turn_seconds_left ?? 90}s</span>` : ""}
-              ${!isSpec ? `<span class="badge ${st.is_my_turn ? "green" : "red"}">${st.is_my_turn ? "LƯỢT BẠN" : "CHỜ ĐỐI THỦ"}</span>` : ""}
+              ${!isSpec ? `<span class="badge ${st.is_my_turn ? "green" : "red"}">${st.is_my_turn ? "LƯỢT BẠN" : "ĐỐI THỦ"}</span>` : ""}
               <span class="badge cyan">${st.phase.toUpperCase()}</span>
             </div>
             <div class="row">
-              ${me.can_thuy_long && st.is_my_turn && st.phase === "main" ? `<button class="btn btn-cyan btn-sm" id="btn-thuy-long">Triệu hồi Thủy Long!</button>` : ""}
-              ${canDirect ? `<button class="btn btn-danger btn-sm" id="btn-direct">Đánh Trực Tiếp!</button>` : ""}
+              ${me.can_thuy_long && st.is_my_turn && st.phase === "main" ? `<button class="btn btn-cyan btn-sm" id="btn-thuy-long">Thủy Long!</button>` : ""}
+              ${canDirect ? `<button class="btn btn-danger btn-sm" id="btn-direct">Đánh Thẳng!</button>` : ""}
               ${st.is_my_turn && st.phase === "main" ? `<button class="btn btn-danger btn-sm" id="btn-battle">Battle</button>` : ""}
               ${st.is_my_turn ? `<button class="btn btn-gold btn-sm" id="btn-end">Hết Lượt</button>` : ""}
+              ${micBar}
+              ${hasEmotes ? `<button class="btn btn-ghost btn-sm" id="btn-open-emotes" title="Sticker">😀</button>` : ""}
               ${!st.outcome && !isSpec ? `<button class="btn btn-ghost btn-sm" id="btn-surrender">Đầu hàng</button>` : ""}
               ${isSpec ? `<button class="btn btn-ghost btn-sm" id="btn-back-lobby">Rời</button>` : ""}
             </div>
@@ -987,18 +979,6 @@ function renderDuel() {
           ${isSpec ? `<div class="muted" style="text-align:center;padding:8px">Chế độ khán giả — ẩn cả hai tay bài và lá úp.</div>` : `<div class="hand-row">${handHtml}</div>`}
         </div>
         ${actionBar}
-
-        <aside class="panel">
-          ${micHtml}
-          <h4 style="margin:0 0 8px;color:var(--ink)">Nhật Ký Trận Đấu</h4>
-          <div class="log-box">
-            ${st.log.slice().reverse().map((l) => `<div class="log-item ${esc(l.kind)}">${esc(l.text)}</div>`).join("")}
-          </div>
-          ${emoteHtml}
-          <div class="muted mt-2" style="font-size:11.5px">
-            Mẹo: Chạm lá trên tay để triệu hồi / dùng phép / úp bẫy. <strong>Kuriboh</strong> tự chặn đòn trực tiếp khi có trên tay!
-          </div>
-        </aside>
       </div>
     </div>`;
 }
@@ -1175,6 +1155,33 @@ function bindDuel() {
       startCountdownTick();
       render();
     } catch (e) { toast(e.message, true); }
+  });
+  bind("btn-open-emotes", () => {
+    const emotes = st.emotes || {};
+    modalRoot.innerHTML = `
+      <div class="modal-bg" id="em-bg"><div class="modal" style="text-align:center">
+        <h3 style="margin:0 0 8px">Gửi Sticker</h3>
+        <div class="emote-grid">
+          ${Object.entries(emotes).map(([id, label]) => `<button class="emote-btn" data-emote-m="${esc(id)}">${esc(label)}</button>`).join("")}
+        </div>
+        <div class="row mt-1" style="justify-content:center"><button class="btn btn-ghost btn-sm" id="em-close">Đóng</button></div>
+      </div></div>`;
+    document.getElementById("em-close").onclick = () => (modalRoot.innerHTML = "");
+    document.getElementById("em-bg").onclick = (e) => { if (e.target.id === "em-bg") modalRoot.innerHTML = ""; };
+    document.querySelectorAll("[data-emote-m]").forEach((btn) => {
+      btn.onclick = async () => {
+        modalRoot.innerHTML = "";
+        try {
+          S.room = await api(`/rooms/${encodeURIComponent(S.room.code)}/emote`, {
+            method: "POST",
+            body: { emote_id: btn.dataset.emoteM },
+          });
+          showFlyingSticker(btn.textContent);
+          playSfx("click");
+          render();
+        } catch (e) { toast(e.message, true); }
+      };
+    });
   });
   document.querySelectorAll("[data-emote]").forEach((btn) => {
     btn.onclick = async () => {
