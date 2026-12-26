@@ -1,123 +1,126 @@
-"""Lớp dữ liệu SQLite cho Friendly (tách riêng khỏi DB license của Auto Core)."""
+"""Lớp dữ liệu MongoDB Atlas cho Friendly (tách riêng khỏi DB license SQLite của Auto Core).
+
+Cấu hình:
+- FRIENDLY_MONGODB_URI: connection string MongoDB Atlas, ví dụ
+  mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+- FRIENDLY_MONGODB_DB: tên database (mặc định "friendly")
+
+Kiểm thử dùng URI `mongomock://...` (chạy trong bộ nhớ, không cần MongoDB thật).
+"""
 
 import os
-import sqlite3
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Iterator, Optional
+import threading
+from typing import Dict, Optional
 
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.errors import DuplicateKeyError, PyMongoError
+
+_client_lock = threading.Lock()
+_clients: Dict[str, object] = {}
 _initialized: set = set()
+COLLECTIONS = ("users", "sessions", "invites", "links", "locations", "counters")
 
 
-def get_db_path() -> str:
-    return os.getenv("FRIENDLY_DB_PATH", "data/friendly.db")
+class FriendlyDbError(Exception):
+    """Lỗi cấu hình/kết nối database Friendly."""
 
 
-def _resolve_path(db_path: Optional[str] = None) -> str:
-    resolved = db_path if db_path is not None else get_db_path()
-    if resolved != ":memory:":
-        parent = Path(resolved).parent
-        if str(parent) not in ("", "."):
-            parent.mkdir(parents=True, exist_ok=True)
-    return resolved
+def get_mongo_uri() -> str:
+    return os.getenv("FRIENDLY_MONGODB_URI", "").strip()
 
 
-def get_conn(db_path: Optional[str] = None) -> sqlite3.Connection:
-    conn = sqlite3.connect(_resolve_path(db_path), timeout=10.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=5000;")
-    conn.execute("PRAGMA foreign_keys=ON;")
-    return conn
+def get_mongo_db_name() -> str:
+    return os.getenv("FRIENDLY_MONGODB_DB", "friendly").strip() or "friendly"
 
 
-def init_db(db_path: Optional[str] = None) -> None:
-    with get_conn(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL UNIQUE,
-                display_name TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                share_paused INTEGER NOT NULL DEFAULT 0,
-                share_duration_hours INTEGER NOT NULL DEFAULT 24,
-                created_at TEXT NOT NULL,
-                last_seen_at TEXT
-            )
-            """
+def _make_client(uri: str):
+    if uri.startswith("mongomock://"):
+        import mongomock
+
+        return mongomock.MongoClient()
+    return MongoClient(
+        uri,
+        serverSelectionTimeoutMS=8000,
+        connectTimeoutMS=8000,
+        socketTimeoutMS=15000,
+        retryWrites=True,
+    )
+
+
+def get_client():
+    uri = get_mongo_uri()
+    if not uri:
+        raise FriendlyDbError(
+            "Chưa cấu hình FRIENDLY_MONGODB_URI (connection string MongoDB Atlas)"
         )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                token_hash TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS invites (
-                code TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS links (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                status TEXT NOT NULL,
-                share_requester INTEGER NOT NULL DEFAULT 1,
-                share_addressee INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL,
-                responded_at TEXT,
-                expires_at TEXT,
-                UNIQUE(requester_id, addressee_id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS locations (
-                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                lat REAL NOT NULL,
-                lng REAL NOT NULL,
-                accuracy REAL,
-                captured_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_links_addressee ON links(addressee_id, status)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_links_requester ON links(requester_id, status)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_invites_user ON invites(user_id)")
+    with _client_lock:
+        client = _clients.get(uri)
+        if client is None:
+            client = _make_client(uri)
+            _clients[uri] = client
+        return client
 
 
-def ensure_db(db_path: Optional[str] = None) -> None:
-    resolved = _resolve_path(db_path)
-    if resolved not in _initialized:
-        init_db(resolved)
-        _initialized.add(resolved)
+def get_db():
+    """Trả về database MongoDB cho Friendly (tự bảo đảm index đã tạo)."""
+    name = get_mongo_db_name()
+    key = f"{get_mongo_uri()}#{name}"
+    database = get_client()[name]
+    if key not in _initialized:
+        with _client_lock:
+            if key not in _initialized:
+                _ensure_indexes(database)
+                _initialized.add(key)
+    return database
 
 
-@contextmanager
-def db(db_path: Optional[str] = None) -> Iterator[sqlite3.Connection]:
-    """Mở kết nối, commit khi thành công, rollback khi lỗi và luôn đóng."""
-    ensure_db(db_path)
-    conn = get_conn(db_path)
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+def _ensure_indexes(database) -> None:
+    database.users.create_index([("username", ASCENDING)], unique=True, name="uq_username")
+    database.sessions.create_index([("token_hash", ASCENDING)], unique=True, name="uq_token")
+    database.sessions.create_index([("user_id", ASCENDING)], name="idx_sessions_user")
+    database.invites.create_index([("code", ASCENDING)], unique=True, name="uq_invite_code")
+    database.invites.create_index([("user_id", ASCENDING)], name="idx_invites_user")
+    database.links.create_index(
+        [("requester_id", ASCENDING), ("addressee_id", ASCENDING)],
+        unique=True,
+        name="uq_link_pair",
+    )
+    database.links.create_index(
+        [("addressee_id", ASCENDING), ("status", ASCENDING)], name="idx_links_addressee"
+    )
+    database.links.create_index(
+        [("requester_id", ASCENDING), ("status", ASCENDING)], name="idx_links_requester"
+    )
+
+
+def next_id(database, name: str) -> int:
+    """Sinh số id tự tăng cho users/links (MongoDB không có AUTOINCREMENT)."""
+    doc = database.counters.find_one_and_update(
+        {"_id": name},
+        {"$inc": {"seq": 1}},
+        upsert=True,
+        return_document=True,
+    )
+    return int(doc["seq"])
+
+
+def is_duplicate_error(exc: Exception) -> bool:
+    return isinstance(exc, DuplicateKeyError)
+
+
+def is_db_error(exc: Exception) -> bool:
+    return isinstance(exc, PyMongoError)
+
+
+def reset_for_tests() -> None:
+    """Dùng cho kiểm thử: xoá cache client/khởi tạo."""
+    with _client_lock:
+        for client in _clients.values():
+            close = getattr(client, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        _clients.clear()
+        _initialized.clear()

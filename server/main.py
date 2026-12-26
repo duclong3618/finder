@@ -11,7 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from friendly.api import router as friendly_router
+from friendly.db import FriendlyDbError
 from friendly.service import FriendlyError
+from pymongo.errors import PyMongoError
 
 from server.config import get_admin_secret, get_bank_account, get_payment_provider
 from server.database import (
@@ -70,6 +72,15 @@ if FRIENDLY_WEB_DIR.exists():
 @app.exception_handler(FriendlyError)
 async def friendly_error_handler(request: Request, exc: FriendlyError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
+
+
+@app.exception_handler(FriendlyDbError)
+@app.exception_handler(PyMongoError)
+async def friendly_db_error_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Friendly chưa kết nối được database MongoDB. Kiểm tra FRIENDLY_MONGODB_URI."},
+    )
 
 
 def require_admin(x_admin_secret: str = Header(..., alias="X-Admin-Secret")) -> None:

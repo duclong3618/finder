@@ -1,5 +1,6 @@
 """Kiểm thử module Friendly: đồng thuận, quyền riêng tư, thu hồi, hết hạn, dữ liệu cũ, mất mạng."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -17,17 +18,21 @@ def now() -> datetime:
 
 
 @pytest.fixture()
-def ctx(tmp_path, monkeypatch):
-    db_file = tmp_path / "friendly_test.db"
-    monkeypatch.setenv("FRIENDLY_DB_PATH", str(db_file))
+def ctx(monkeypatch):
+    from friendly import db as friendly_db
     from friendly import events
     from friendly.ratelimit import limiter
 
+    friendly_db.reset_for_tests()
+    monkeypatch.setenv("FRIENDLY_MONGODB_URI", "mongomock://localhost")
+    monkeypatch.setenv("FRIENDLY_MONGODB_DB", uuid.uuid4().hex)
     limiter.reset()
     events.reset()
     import server.main as main_mod
 
-    return TestClient(main_mod.app), db_file
+    client = TestClient(main_mod.app)
+    yield client, friendly_db.get_db()
+    friendly_db.reset_for_tests()
 
 
 def register(client, username, name=None):
@@ -279,7 +284,7 @@ def test_location_sharing_privacy_pause_and_revoke(ctx):
 
 
 def test_share_expiry_and_extend(ctx):
-    client, db_file = ctx
+    client, mongo_db = ctx
     alice, _, _ = register(client, "alice", "Alice")
     bob, _, _ = register(client, "bob", "Bob")
     link_id = make_friends(client, bob, alice, hours=1)
@@ -288,12 +293,9 @@ def test_share_expiry_and_extend(ctx):
     assert friend_entry(client, bob, link_id)["location"] is not None
 
     # Giả lập thời gian chia sẻ đã hết hạn
-    from friendly.db import get_conn
-
-    conn = get_conn(str(db_file))
-    conn.execute("UPDATE links SET expires_at = ? WHERE id = ?", (iso(now() - timedelta(minutes=5)), link_id))
-    conn.commit()
-    conn.close()
+    mongo_db.links.update_one(
+        {"_id": link_id}, {"$set": {"expires_at": iso(now() - timedelta(minutes=5))}}
+    )
 
     bob_view = friend_entry(client, bob, link_id)
     assert bob_view["sharing"]["expired"] is True
@@ -314,7 +316,7 @@ def test_share_expiry_and_extend(ctx):
 
 
 def test_single_latest_location_no_history_and_stale(ctx):
-    client, db_file = ctx
+    client, mongo_db = ctx
     alice, _, _ = register(client, "alice", "Alice")
     bob, _, _ = register(client, "bob", "Bob")
     link_id = make_friends(client, bob, alice, hours=24)
@@ -344,13 +346,9 @@ def test_single_latest_location_no_history_and_stale(ctx):
     assert r_late.json()["location"]["lat"] == pytest.approx(21.0285)
 
     # Chỉ có duy nhất 1 bản ghi vị trí cho Alice (không lưu lịch sử)
-    from friendly.db import get_conn
-
-    conn = get_conn(str(db_file))
-    rows = conn.execute("SELECT lat FROM locations WHERE user_id = ?", (alice_uid(client, alice),)).fetchall()
-    conn.close()
-    assert len(rows) == 1
-    assert rows[0]["lat"] == pytest.approx(21.0285)
+    alice_id = alice_uid(client, alice)
+    assert mongo_db.locations.count_documents({"_id": alice_id}) == 1
+    assert mongo_db.locations.find_one({"_id": alice_id})["lat"] == pytest.approx(21.0285)
 
     # Toạ độ sai / thời điểm tương lai bị từ chối
     assert client.post(f"{API}/location", headers=alice, json={"lat": 91, "lng": 0}).status_code == 422

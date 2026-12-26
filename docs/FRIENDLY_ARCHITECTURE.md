@@ -5,11 +5,11 @@
 | Yêu cầu đề bài | MVP đã chọn | Lý do |
 |---|---|---|
 | Frontend Kotlin/Flutter | Web app responsive (HTML/CSS/JS thuần) | Repo đã có server FastAPI phục vụ web; không cần thêm SDK để chạy thử ngay. Cùng một bộ API có thể dùng cho app Kotlin/Flutter ở bước sau. |
-| Backend Firebase / Auth Firebase / Firestore | FastAPI + SQLite (`data/friendly.db`) + token đăng nhập | Dùng đúng hạ tầng repo đang có; không cần tạo tài khoản dịch vụ ngoài. Module tách riêng, không sửa tính năng Auto Core. |
+| Backend Firebase / Auth Firebase / Firestore | FastAPI + MongoDB Atlas (gói M0 miễn phí) + token đăng nhập | Dữ liệu Friendly nằm trên cloud, không cần ổ đĩa bền khi deploy. Module tách riêng, không sửa tính năng Auto Core. |
 | Google Maps / Mapbox | Leaflet + OpenStreetMap (bộ lọc CSS tông tối) | Không cần API key. Có thể đổi sang Google Maps/Mapbox sau mà không đổi logic. |
 | Fused Location Provider | `navigator.geolocation.watchPosition` | Cùng ý tưởng: chỉ cập nhật khi app mở, tiết kiệm pin, không theo dõi ngầm. Bản Android sẽ dùng Fused Location với cùng API `/api/friendly/location`. |
 
-Toàn bộ mã nguồn mới nằm trong `friendly/`, gắn vào FastAPI hiện có qua `server/main.py`. Dữ liệu nằm ở DB riêng (`FRIENDLY_DB_PATH`, mặc định `data/friendly.db`).
+Toàn bộ mã nguồn mới nằm trong `friendly/`, gắn vào FastAPI hiện có qua `server/main.py`. Dữ liệu nằm ở database MongoDB Atlas riêng (`FRIENDLY_MONGODB_URI`, tên DB `FRIENDLY_MONGODB_DB` mặc định `friendly`).
 
 ## 2. Kiến trúc
 
@@ -28,7 +28,7 @@ Toàn bộ mã nguồn mới nằm trong `friendly/`, gắn vào FastAPI hiện 
 │  friendly/service.py — business logic                        │
 │  tài khoản · mã mời · lời mời/đồng thuận · chia sẻ · vị trí  │
 ├──────────────────────────────────────────────────────────────┤
-│  friendly/db.py — data layer (SQLite WAL, tách khỏi licenses)│
+│  friendly/db.py — data layer (MongoDB Atlas, tách khỏi licenses)│
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -36,7 +36,7 @@ Tách 3 lớp: **UI** (`web/`) — **API** (`api.py`) — **nghiệp vụ** (`se
 
 ### Mô hình dữ liệu
 
-| Bảng | Ý nghĩa |
+| Collection | Ý nghĩa |
 |---|---|
 | `users` | Tài khoản, tên hiển thị, mật khẩu băm PBKDF2, cờ `share_paused`, thời hạn mặc định. |
 | `sessions` | Token đăng nhập (lưu băm SHA-256), hạn 30 ngày. |

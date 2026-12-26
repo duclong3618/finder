@@ -135,7 +135,7 @@ PLANS_JSON=[{"id":"thuong","name":"Focalors Thường (30 ngày)","days":30,"pri
 
 ## 3. FRIENDLY — Chia sẻ vị trí bạn bè (MVP)
 
-Module mới, tách riêng khỏi Auto Core: web app responsive + API FastAPI + SQLite (`data/friendly.db`).
+Module mới, tách riêng khỏi Auto Core: web app responsive + API FastAPI + MongoDB Atlas (gói M0 miễn phí). Riêng phần license của Auto Core vẫn dùng SQLite cũ.
 
 - Giao diện: `http://127.0.0.1:8000/friendly`
 - Tài liệu kiến trúc & luồng người dùng: `docs/FRIENDLY_ARCHITECTURE.md`
@@ -150,14 +150,19 @@ Nâng cấp đã có: cập nhật thời gian thực bằng SSE (`GET /api/frie
 
 ### Triển khai server lên cloud (không chạy trên máy cá nhân)
 
-Server đã đóng gói bằng `Dockerfile`; cấu hình sẵn cho **Render** trong `render.yaml` (có ổ đĩa bền `/app/data` để giữ SQLite của Auto Core và Friendly).
+Server đã đóng gói bằng `Dockerfile`; cấu hình sẵn cho **Render** gói free trong `render.yaml`. Dữ liệu Friendly lưu trên **MongoDB Atlas** (gói M0 miễn phí) nên không cần ổ đĩa bền.
 
-1. Đẩy repo lên GitHub.
-2. Vào Render → **New → Blueprint** → chọn repo → **Apply**. Điền các biến bí mật khi được hỏi: `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME`, `SEPAY_WEBHOOK_API_KEY`, `TELEGRAM_BOT_TOKEN`, `ADMIN_IDS`.
-3. Địa chỉ cloud: `https://<ten-service>.onrender.com/friendly` (Friendly), `/simulator` (Auto Core), `/webhook/payment` (webhook thanh toán).
-4. Cập nhật `serverUrl` trong `android_app/keystore.properties` thành URL cloud rồi build lại APK.
+1. Tạo cluster MongoDB Atlas miễn phí (M0): https://www.mongodb.com/cloud/atlas/register
+   - Tạo Database User (username + password).
+   - Network Access → thêm `0.0.0.0/0` (cho Render kết nối).
+   - Connect → Drivers → chép connection string dạng `mongodb+srv://...`.
+2. Đẩy repo lên GitHub.
+3. Vào Render → **New → Blueprint** → chọn repo → **Apply**. Khi được hỏi, điền `FRIENDLY_MONGODB_URI` bằng connection string Atlas.
+4. Địa chỉ cloud: `https://<ten-service>.onrender.com/friendly` (Friendly), `/simulator` (Auto Core).
+5. Cập nhật `serverUrl` trong `android_app/keystore.properties` thành URL cloud rồi build lại APK.
 
-Lưu ý: ổ đĩa bền của Render cần gói Starter trở lên. Gói free không có đĩa bền nên dữ liệu SQLite sẽ mất khi service khởi động lại.
+Biến môi trường Friendly: `FRIENDLY_MONGODB_URI` (bắt buộc), `FRIENDLY_MONGODB_DB` (mặc định `friendly`).
+Chạy thử trên máy: đặt `FRIENDLY_MONGODB_URI` trong `.env` (hoặc `mongomock://local` để chạy tạm trong bộ nhớ, không cần Atlas).
 
 ### Build APK Android
 
