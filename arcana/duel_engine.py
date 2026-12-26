@@ -73,6 +73,8 @@ def _build_player_state(name: str, user_id: Optional[int], deck_ids: List[int], 
         "grave": [],
         "normal_summon_used": False,
         "freeze_attacks_turns": 0,
+        "fate": 0,
+        "fate_used": False,
     }
     return state, seq
 
@@ -134,9 +136,60 @@ def _log(state: Dict[str, Any], text: str, kind: str = "action") -> None:
         state["log"] = state["log"][-40:]
 
 
+EXODIA_NAMES = {
+    "Exodia Đầu",
+    "Tay Phải Exodia",
+    "Tay Trái Exodia",
+    "Chân Phải Exodia",
+    "Chân Trái Exodia",
+}
+
+
+def _exodia_count(pl: Dict[str, Any]) -> int:
+    owned = set()
+    for c in pl["hand"]:
+        if c.get("name") in EXODIA_NAMES:
+            owned.add(c["name"])
+    for m in pl["monsters"]:
+        if m is not None and m["card"].get("name") in EXODIA_NAMES:
+            owned.add(m["card"]["name"])
+    return len(owned)
+
+
+def _has_tribute(pl: Dict[str, Any], name: str) -> bool:
+    return any(c.get("name") == name for c in pl["hand"]) or any(
+        m is not None and m["card"].get("name") == name for m in pl["monsters"]
+    )
+
+
+def _consume_tribute(pl: Dict[str, Any], name: str) -> bool:
+    for i, m in enumerate(pl["monsters"]):
+        if m is not None and m["card"].get("name") == name:
+            _send_monster_to_grave(pl, i)
+            return True
+    for i, c in enumerate(pl["hand"]):
+        if c.get("name") == name:
+            pl["grave"].append(pl["hand"].pop(i))
+            return True
+    return False
+
+
+def _bump_fate(pl: Dict[str, Any], dmg: int) -> None:
+    if dmg <= 0 or pl.get("fate_used"):
+        return
+    pl["fate"] = min(100, int(pl.get("fate", 0)) + max(8, dmg // 25))
+
+
 def _check_winner(state: Dict[str, Any]) -> None:
     if state["winner"] is not None:
         return
+    # Exodia 5 mảnh: thắng ngay lập tức
+    for idx in (0, 1):
+        if _exodia_count(state["players"][idx]) >= 5:
+            state["winner"] = idx
+            state["win_reason"] = f"{state['players'][idx]['name']} gom đủ 5 mảnh EXODIA!"
+            _log(state, f"EXODIA TOÀN PHONG ẤN! {state['players'][idx]['name']} chiến thắng ngay lập tức!", "result")
+            return
     lp0 = state["players"][0]["lp"]
     lp1 = state["players"][1]["lp"]
     if lp0 <= 0 and lp1 <= 0:
@@ -474,7 +527,116 @@ def apply_action(state: Dict[str, Any], player_idx: int, action: str, payload: O
         pl["normal_summon_used"] = True
         mode_vi = "Tấn công" if pos == "atk" else "Phòng thủ"
         _log(state, f"{pl['name']} triệu hồi {card['name']} ({mode_vi})!", "summon")
+        eff = card.get("effect")
+        if eff == "xianxia_satluc":
+            opp["lp"] = max(0, opp["lp"] - 600); _bump_fate(opp, 600)
+            _log(state, f"Vương Lâm · Sát Lục Ý Cảnh: -600 LP {opp['name']}!", "spell")
+        elif eff == "xianxia_luyendan":
+            pl["lp"] += 900; _draw_card(state, player_idx, 1)
+            _log(state, f"Lý Mộ Uyển · Luyện Đan: +900 LP & rút 1 lá!", "spell")
+        elif eff == "xianxia_thanhthe":
+            pl["lp"] += 500; card["atk"] += 300
+            _log(state, f"Diệp Phàm · Thánh Thể: +500 LP & +300 ATK!", "spell")
+        elif eff == "xianxia_ngoannhan":
+            pl["lp"] += 400
+            for m in pl["monsters"]:
+                if m is not None:
+                    m["card"]["atk"] += 400
+            _log(state, f"Ngoan Nhân · Phi Tiên: toàn phe +400 ATK & +400 LP!", "spell")
+        elif eff == "xianxia_xuanthu":
+            pl["fate"] = min(100, int(pl.get("fate", 0)) + 25)
+            _draw_card(state, player_idx, 1)
+            _log(state, f"Phương Nguyên · Xuân Thu Thiền: +25% Cải Mệnh & rút 1 lá!", "spell")
+        elif eff == "xianxia_diendao":
+            pl["lp"] = max(0, pl["lp"] - 400); opp["lp"] = max(0, opp["lp"] - 400)
+            _bump_fate(pl, 400); _bump_fate(opp, 400)
+            for m in pl["monsters"]:
+                if m is not None and m["card"] is not card:
+                    m["card"]["atk"] += 350
+            _log(state, f"Lý Hỏa Vượng · Điên Đảo: hai bên -400 LP, đồng minh +350 ATK!", "spell")
+        elif eff == "xianxia_khoixam":
+            _draw_card(state, player_idx, 1)
+            opp["lp"] = max(0, opp["lp"] - 300); _bump_fate(opp, 300)
+            _log(state, f"Ngu Giả · Khói Xám: rút 1 lá & -300 LP {opp['name']}!", "spell")
+        elif eff == "xianxia_quynhan":
+            opp["lp"] = max(0, opp["lp"] - 700); _bump_fate(opp, 700)
+            _log(state, f"Dương Gian · Quỷ Nhãn: -700 LP thẳng!", "spell")
+        elif eff == "xianxia_hoalien":
+            opp["lp"] = max(0, opp["lp"] - 400); _bump_fate(opp, 400)
+            for m in pl["monsters"]:
+                if m is not None:
+                    m["card"]["atk"] += 200
+            _log(state, f"Tiêu Viêm · Phật Nộ Hỏa Liên: -400 LP & +200 ATK toàn phe!", "spell")
+        elif eff == "xianxia_medusa":
+            opp["lp"] = max(0, opp["lp"] - 600); _bump_fate(opp, 600)
+            _log(state, f"Mỹ Đỗ Toa · Thải Lân: -600 LP {opp['name']}!", "spell")
+        elif eff == "focalors":
+            pl["lp"] += 600
+            pl["fate"] = min(100, int(pl.get("fate", 0)) + 15)
+            _log(state, f"Focalors · Vũ Điệu Thủy Thần: +600 LP & +15% Cải Mệnh!", "spell")
+        _check_winner(state)
         return True, f"Đã triệu hồi {card['name']}."
+
+    if action == "summon_thuy_long":
+        if state["phase"] != "main":
+            return False, "Chỉ triệu hồi Thủy Long ở Main Phase."
+        if not (_has_tribute(pl, "Focalors") and _has_tribute(pl, "Cỗ Máy Chỉ Thị")):
+            return False, "Cần cả Focalors và Cỗ Máy Chỉ Thị để hiến tế!"
+        _consume_tribute(pl, "Focalors")
+        _consume_tribute(pl, "Cỗ Máy Chỉ Thị")
+        zone = _first_empty_slot(pl["monsters"])
+        if zone is None:
+            _send_monster_to_grave(pl, 0)
+            zone = 0
+        dragon = _make_card_instance(900022, int(time.time() * 1000) % 1000000)
+        pl["monsters"][zone] = {
+            "card": dragon,
+            "pos": "atk",
+            "attacked": False,
+            "summoned_turn": state["turn"],
+            "changed_turn": state["turn"],
+        }
+        opp["lp"] = max(0, opp["lp"] - 1000)
+        _bump_fate(opp, 1000)
+        _log(state, f"{pl['name']} hiến tế Focalors & Cỗ Máy Chỉ Thị → NƯỚC MẮT THỦY LONG (3000/300)! -1000 LP!", "summon")
+        _check_winner(state)
+        return True, "Đã triệu hồi Nước Mắt Thủy Long (3000/300)!"
+
+    if action == "toggle_bnb":
+        zone = payload.get("zone")
+        if not isinstance(zone, int) or zone < 0 or zone >= MAX_ZONES or pl["monsters"][zone] is None:
+            return False, "Không tìm thấy Bạch Ngưng Băng trên sân."
+        card = pl["monsters"][zone]["card"]
+        if not card.get("name", "").startswith("Bạch Ngưng Băng"):
+            return False, "Lá bài này không thể chuyển dạng."
+        if "(Nam)" in card["name"]:
+            card["name"] = "Bạch Ngưng Băng (Nữ)"
+            card["atk"] = 1650; card["def"] = 1350
+            card["image"] = "/assets/cards/15025844.jpg"
+            _draw_card(state, player_idx, 1)
+            _log(state, f"{pl['name']} chuyển Bạch Ngưng Băng → Dạng Nữ (1650/1350) & rút 1 lá!", "spell")
+        else:
+            card["name"] = "Bạch Ngưng Băng (Nam)"
+            card["atk"] = 1500; card["def"] = 1450
+            card["image"] = "/assets/cards/xianxia/bach_ngung_bang.jpg"
+            _log(state, f"{pl['name']} chuyển Bạch Ngưng Băng → Dạng Nam (1500/1450).", "spell")
+        return True, f"Đã đổi sang {card['name']}!"
+
+    if action == "fate_redraw":
+        if pl.get("fate_used"):
+            return False, "Bạn đã dùng Nghịch Thiên Cải Mệnh trong trận này rồi."
+        if int(pl.get("fate", 0)) < 100:
+            return False, "Thanh Nghịch Thiên Cải Mệnh chưa đầy (100%)."
+        pl["fate_used"] = True
+        pl["fate"] = 0
+        count = max(4, len(pl["hand"]))
+        pl["deck"].extend(pl["hand"])
+        pl["hand"] = []
+        random.shuffle(pl["deck"])
+        _draw_card(state, player_idx, min(count, len(pl["deck"])))
+        _log(state, f"{pl['name']} kích hoạt NGHỊCH THIÊN CẢI MỆNH! Đổi toàn bộ bài trên tay!", "spell")
+        _check_winner(state)
+        return True, "Đã đổi toàn bộ bài trên tay!"
 
     if action == "special_summon":
         if state["phase"] != "main":
@@ -812,6 +974,10 @@ def view_for(state: Dict[str, Any], viewer_idx: int) -> Dict[str, Any]:
             "grave_top": p["grave"][-1] if p["grave"] else None,
             "normal_summon_used": p["normal_summon_used"] if is_self else False,
             "freeze_attacks_turns": p["freeze_attacks_turns"],
+            "fate": int(p.get("fate", 0)),
+            "fate_used": bool(p.get("fate_used", False)),
+            "exodia_count": _exodia_count(p) if is_self else 0,
+            "can_thuy_long": bool(is_self and _has_tribute(p, "Focalors") and _has_tribute(p, "Cỗ Máy Chỉ Thị")),
         }
 
     winner = state["winner"]

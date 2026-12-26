@@ -812,24 +812,25 @@ function renderDuel() {
   const selCard = S.selectedHand !== null ? me.hand[S.selectedHand] : null;
   const canCyberSpecial = selCard && selCard.name === "Cyber Dragon" && me.monsters.every((m) => !m) && opp.monsters.some((m) => m);
   const actionBar = selCard && st.is_my_turn && st.phase === "main" ? `
-    <div class="panel mb-1" style="padding:10px 12px;border-color:var(--gold)">
-      <div class="between">
-        <div>
-          <strong>${esc(selCard.name)}</strong>
-          <div class="muted" style="font-size:11.5px">${esc(selCard.desc)}</div>
+    <div class="floating-action">
+      <div class="between" style="flex-wrap:nowrap;gap:8px">
+        <div style="min-width:0;flex:1">
+          <strong style="font-size:13px">${esc(selCard.name)}</strong>
+          <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(selCard.desc)}</div>
         </div>
-        <div class="row">
+        <div class="row" style="flex:none;flex-wrap:nowrap">
           ${canCyberSpecial ? `<button class="btn btn-purple btn-sm" id="act-sp-sum">Đặc Triệu Hồi!</button>` : ""}
           ${selCard.kind === "monster" ? `
-            <button class="btn btn-gold btn-sm" id="act-sum-atk" ${me.normal_summon_used ? "disabled" : ""}>Triệu hồi CÔNG</button>
-            <button class="btn btn-cyan btn-sm" id="act-sum-def" ${me.normal_summon_used ? "disabled" : ""}>Triệu hồi THỦ</button>
+            <button class="btn btn-gold btn-sm" id="act-sum-atk" ${me.normal_summon_used ? "disabled" : ""}>CÔNG</button>
+            <button class="btn btn-cyan btn-sm" id="act-sum-def" ${me.normal_summon_used ? "disabled" : ""}>THỦ</button>
           ` : selCard.kind === "spell" ? `
-            <button class="btn btn-cyan btn-sm" id="act-spell">Kích hoạt Phép</button>
-            <button class="btn btn-ghost btn-sm" id="act-set">Úp xuống</button>
+            <button class="btn btn-cyan btn-sm" id="act-spell">Kích hoạt</button>
+            <button class="btn btn-ghost btn-sm" id="act-set">Úp</button>
           ` : `
             <button class="btn btn-purple btn-sm" id="act-set">Úp Bẫy</button>
           `}
           <button class="btn btn-ghost btn-sm" id="act-info">Xem</button>
+          <button class="btn btn-danger btn-sm" id="act-cancel">✕</button>
         </div>
       </div>
     </div>` : "";
@@ -887,18 +888,20 @@ function renderDuel() {
           <div class="divider">
             <div class="row">
               <span class="badge gold">Mã: ${esc(room.code)}</span>
-              ${isSpec ? `<span class="badge purple">ĐANG XEM (SPECTATOR)</span>` : ""}
+              ${isSpec ? `<span class="badge purple">ĐANG XEM</span>` : ""}
               <span class="badge">Lượt ${st.turn}</span>
+              ${me.exodia_count > 0 ? `<span class="badge purple">Exodia ${me.exodia_count}/5</span>` : ""}
               ${!st.outcome ? `<span id="turn-timer" class="badge timer-badge ${st.turn_seconds_left <= 15 ? "urgent" : ""}">⏱ ${st.turn_seconds_left ?? 90}s</span>` : ""}
-              ${!isSpec ? `<span class="badge ${st.is_my_turn ? "green" : "red"}">${st.is_my_turn ? "LƯỢT CỦA BẠN" : "LƯỢT ĐỐI THỦ"}</span>` : ""}
-              <span class="badge cyan">${st.phase.toUpperCase()} PHASE</span>
+              ${!isSpec ? `<span class="badge ${st.is_my_turn ? "green" : "red"}">${st.is_my_turn ? "LƯỢT BẠN" : "CHỜ ĐỐI THỦ"}</span>` : ""}
+              <span class="badge cyan">${st.phase.toUpperCase()}</span>
             </div>
             <div class="row">
+              ${me.can_thuy_long && st.is_my_turn && st.phase === "main" ? `<button class="btn btn-cyan btn-sm" id="btn-thuy-long">Triệu hồi Thủy Long!</button>` : ""}
               ${canDirect ? `<button class="btn btn-danger btn-sm" id="btn-direct">Đánh Trực Tiếp!</button>` : ""}
-              ${st.is_my_turn && st.phase === "main" ? `<button class="btn btn-danger btn-sm" id="btn-battle">Vào Battle</button>` : ""}
-              ${st.is_my_turn ? `<button class="btn btn-gold btn-sm" id="btn-end">Kết Thúc Lượt</button>` : ""}
+              ${st.is_my_turn && st.phase === "main" ? `<button class="btn btn-danger btn-sm" id="btn-battle">Battle</button>` : ""}
+              ${st.is_my_turn ? `<button class="btn btn-gold btn-sm" id="btn-end">Hết Lượt</button>` : ""}
               ${!st.outcome && !isSpec ? `<button class="btn btn-ghost btn-sm" id="btn-surrender">Đầu hàng</button>` : ""}
-              ${isSpec ? `<button class="btn btn-ghost btn-sm" id="btn-back-lobby">Rời Phòng</button>` : ""}
+              ${isSpec ? `<button class="btn btn-ghost btn-sm" id="btn-back-lobby">Rời</button>` : ""}
             </div>
           </div>
 
@@ -906,18 +909,24 @@ function renderDuel() {
           <div class="zone-row">${myStHtml}</div>
 
           <div class="lp-bar">
-            <div>
+            <div class="row" style="gap:5px;flex-wrap:nowrap">
               <strong>${esc(me.name)}</strong>
               <span class="badge">Bộ: ${me.deck_count}</span>
               <span class="badge">Mộ: ${me.grave_count}</span>
+              ${!isSpec ? `
+              <span class="fate-mini">
+                <span>Cải mệnh</span>
+                <span class="bar-m"><i style="width:${Math.min(100, me.fate || 0)}%"></i></span>
+                ${me.fate >= 100 && !me.fate_used ? `<button class="btn btn-gold btn-sm" id="btn-fate" style="padding:1px 6px;font-size:9px">ĐỔI!</button>` : `<span>${me.fate_used ? "Đã dùng" : (me.fate || 0) + "%"}</span>`}
+              </span>` : ""}
             </div>
             <div class="lp-meter"><div class="lp-fill" style="width:${Math.min(100, (me.lp / 8000) * 100)}%"></div></div>
             <div class="lp-val">${me.lp} LP</div>
           </div>
 
-          ${actionBar}
           ${isSpec ? `<div class="muted" style="text-align:center;padding:8px">Chế độ khán giả — ẩn cả hai tay bài và lá úp.</div>` : `<div class="hand-row">${handHtml}</div>`}
         </div>
+        ${actionBar}
 
         <aside class="panel">
           ${micHtml}
@@ -997,11 +1006,19 @@ function bindDuel() {
         S.selectedHand = null;
         render();
       } else {
-        const extra = st.is_my_turn && st.phase === "main" && m.can_change_pos
-          ? `<button class="btn btn-cyan btn-sm" id="m-pos">Đổi thế Công/Thủ</button>` : "";
-        showCardModal(m.card, extra);
+        const btns = [];
+        if (st.is_my_turn && st.phase === "main" && m.can_change_pos) {
+          btns.push(`<button class="btn btn-cyan btn-sm" id="m-pos">Đổi thế Công/Thủ</button>`);
+        }
+        if (st.is_my_turn && m.card.name.startsWith("Bạch Ngưng Băng")) {
+          const next = m.card.name.includes("(Nam)") ? "Đổi dạng Nữ (+1 lá)" : "Đổi dạng Nam";
+          btns.push(`<button class="btn btn-purple btn-sm" id="m-bnb">${next}</button>`);
+        }
+        showCardModal(m.card, btns.join(""));
         const pbtn = document.getElementById("m-pos");
         if (pbtn) pbtn.onclick = () => { modalRoot.innerHTML = ""; doAction("change_position", { zone: z }); };
+        const bbtn = document.getElementById("m-bnb");
+        if (bbtn) bbtn.onclick = () => { modalRoot.innerHTML = ""; doAction("toggle_bnb", { zone: z }); };
       }
     };
   });
@@ -1035,6 +1052,9 @@ function bindDuel() {
   bind("act-spell", () => doAction("activate_spell", { source: "hand", hand_index: S.selectedHand }));
   bind("act-set", () => doAction("set_spell_trap", { hand_index: S.selectedHand }));
   bind("act-info", () => showCardModal(st.me.hand[S.selectedHand]));
+  bind("act-cancel", () => { S.selectedHand = null; render(); });
+  bind("btn-thuy-long", () => doAction("summon_thuy_long"));
+  bind("btn-fate", () => doAction("fate_redraw"));
   bind("btn-battle", () => doAction("to_battle"));
   bind("btn-end", () => doAction("end_turn"));
   bind("btn-direct", () => doAction("attack", { attacker_zone: S.selectedAttacker, target_zone: null }));
@@ -1056,6 +1076,11 @@ function bindDuel() {
           method: "POST",
           body: { emote_id: btn.dataset.emote },
         });
+        const fly = document.createElement("div");
+        fly.className = "fly-sticker";
+        fly.textContent = btn.textContent;
+        document.body.appendChild(fly);
+        setTimeout(() => fly.remove(), 1500);
         playSfx("click");
         render();
       } catch (e) { toast(e.message, true); }

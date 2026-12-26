@@ -405,3 +405,47 @@ def test_im_an_ai_skips_quadratic_but_not_calculus(ctx):
     assert "vi tích phân" in blocked.json()["detail"]
 
 
+def test_exodia_thuy_long_bnb_and_fate_redraw(ctx):
+    from arcana import duel_engine
+
+    # 1. Exodia 5 mảnh -> thắng ngay
+    state = duel_engine.new_duel_state("P0", 1, [900031, 900032, 900033, 900034, 900035] + [40640057] * 15, "P1", 2, [40640057] * 20)
+    p0 = state["players"][0]
+    p0["hand"] = [duel_engine._make_card_instance(cid, i) for i, cid in enumerate([900031, 900032, 900033, 900034, 900035])]
+    duel_engine._check_winner(state)
+    assert state["winner"] == 0
+    assert "EXODIA" in state["win_reason"]
+
+    # 2. Hiến tế Focalors + Cỗ Máy Chỉ Thị -> Nước Mắt Thủy Long (3000/300) & -1000 LP
+    st2 = duel_engine.new_duel_state("P0", 1, [900020, 900021] + [40640057] * 18, "P1", 2, [40640057] * 20)
+    st2["active"] = 0
+    st2["phase"] = "main"
+    st2["players"][0]["hand"] = [duel_engine._make_card_instance(900020, 1), duel_engine._make_card_instance(900021, 2)]
+    st2["players"][0]["monsters"] = [None] * 5
+    ok, _ = duel_engine.apply_action(st2, 0, "summon_thuy_long")
+    assert ok is True
+    assert st2["players"][0]["monsters"][0]["card"]["name"] == "Nước Mắt Thủy Long"
+    assert st2["players"][0]["monsters"][0]["card"]["atk"] == 3000
+    assert st2["players"][0]["monsters"][0]["card"]["def"] == 300
+    assert st2["players"][1]["lp"] == 7000
+
+    # 3. Bạch Ngưng Băng đổi dạng Nam <-> Nữ (+1 lá)
+    st2["players"][0]["monsters"][1] = {
+        "card": duel_engine._make_card_instance(900006, 5),
+        "pos": "atk", "attacked": False, "summoned_turn": 1, "changed_turn": 1,
+    }
+    hand_before = len(st2["players"][0]["hand"])
+    ok, _ = duel_engine.apply_action(st2, 0, "toggle_bnb", {"zone": 1})
+    assert ok is True
+    assert "Nữ" in st2["players"][0]["monsters"][1]["card"]["name"]
+    assert len(st2["players"][0]["hand"]) == hand_before + 1
+
+    # 4. Nghịch Thiên Cải Mệnh đổi sạch tay khi fate = 100%
+    st2["players"][0]["fate"] = 100
+    st2["players"][0]["fate_used"] = False
+    ok, _ = duel_engine.apply_action(st2, 0, "fate_redraw")
+    assert ok is True
+    assert st2["players"][0]["fate_used"] is True
+    assert len(st2["players"][0]["hand"]) >= 4
+
+
