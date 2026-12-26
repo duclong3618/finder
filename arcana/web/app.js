@@ -1,4 +1,4 @@
-/* Arcana Duel — Web Client (No build step, pure JS) */
+/* Túc Mệnh — Web Client (Soft Neo Glass + Online PvP + QR + Rank Elo + WebRTC Mic) */
 const TOKEN_KEY = "arcana_token";
 const S = {
   token: localStorage.getItem(TOKEN_KEY) || "",
@@ -30,6 +30,14 @@ const S = {
   lastLogLen: 0,
   lastLp: null,
   shakeNext: false,
+  // Mic / WebRTC voice chat state
+  micActive: false,
+  micMuted: false,
+  micPeerStatus: "Chưa bật mic",
+  rtcPc: null,
+  rtcStream: null,
+  rtcAfterSeq: 0,
+  rtcBusy: false,
 };
 
 let audioCtx = null;
@@ -94,10 +102,148 @@ async function api(path, opts = {}) {
   return data;
 }
 
+function stopMic(sendLeave = true) {
+  const code = S.room?.code;
+  if (sendLeave && code && S.micActive && S.room?.mode !== "bot") {
+    api(`/rooms/${encodeURIComponent(code)}/rtc`, { method: "POST", body: { kind: "leave", data: {} } }).catch(() => {});
+  }
+  if (S.rtcPc) {
+    try { S.rtcPc.close(); } catch {}
+    S.rtcPc = null;
+  }
+  if (S.rtcStream) {
+    S.rtcStream.getTracks().forEach((t) => t.stop());
+    S.rtcStream = null;
+  }
+  const aud = document.getElementById("remote-audio");
+  if (aud) aud.srcObject = null;
+  S.micActive = false;
+  S.micMuted = false;
+  S.micPeerStatus = "Chưa bật mic";
+}
+
 function stopRealtime() {
   if (S.sse) { S.sse.close(); S.sse = null; }
   if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
   if (S.tickTimer) { clearInterval(S.tickTimer); S.tickTimer = null; }
+  stopMic(false);
+}
+
+async function ensureRtcPc(code) {
+  if (S.rtcPc) return S.rtcPc;
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }],
+  });
+  S.rtcPc = pc;
+  if (S.rtcStream) {
+    S.rtcStream.getTracks().forEach((t) => pc.addTrack(t, S.rtcStream));
+  }
+  pc.onicecandidate = (e) => {
+    if (e.candidate && code) {
+      api(`/rooms/${encodeURIComponent(code)}/rtc`, {
+        method: "POST",
+        body: { kind: "ice", data: { candidate: e.candidate } },
+      }).catch(() => {});
+    }
+  };
+  pc.ontrack = (e) => {
+    const aud = document.getElementById("remote-audio");
+    if (aud && e.streams[0]) {
+      aud.srcObject = e.streams[0];
+      aud.play().catch(() => {});
+      S.micPeerStatus = "Đã kết nối thoại 2 chiều";
+      if (S.tab === "duel") render();
+    }
+  };
+  pc.onconnectionstatechange = () => {
+    if (!S.rtcPc) return;
+    if (pc.connectionState === "connected") S.micPeerStatus = "Đang đàm thoại";
+    else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") S.micPeerStatus = "Đang kết nối lại...";
+    if (S.tab === "duel") render();
+  };
+  return pc;
+}
+
+async function toggleMic() {
+  if (!S.room || S.room.mode === "bot" || S.room.is_spectator) {
+    return toast("Mic chỉ dùng trong phòng đấu Online PvP.", true);
+  }
+  const code = S.room.code;
+  if (S.micActive) {
+    stopMic(true);
+    toast("Đã tắt mic.");
+    render();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return toast("Thiết bị/trình duyệt chưa hỗ trợ mic (cần HTTPS hoặc cấp quyền Micro).", true);
+  }
+  try {
+    S.rtcStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    S.micActive = true;
+    S.micMuted = false;
+    S.micPeerStatus = "Đang chờ đối thủ bật mic...";
+    const pc = await ensureRtcPc(code);
+    await api(`/rooms/${encodeURIComponent(code)}/rtc`, { method: "POST", body: { kind: "join", data: {} } });
+    // Chủ động tạo offer nếu mình là viewer_idx === 0
+    if (S.room.viewer_idx === 0) {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await api(`/rooms/${encodeURIComponent(code)}/rtc`, {
+        method: "POST",
+        body: { kind: "offer", data: { sdp: pc.localDescription } },
+      });
+    }
+    toast("Đã bật mic phòng đấu!");
+    render();
+  } catch (e) {
+    stopMic(false);
+    toast("Không mở được mic. Hãy cấp quyền Micro cho app.", true);
+    render();
+  }
+}
+
+function toggleMicMute() {
+  if (!S.rtcStream) return;
+  S.micMuted = !S.micMuted;
+  S.rtcStream.getAudioTracks().forEach((t) => { t.enabled = !S.micMuted; });
+  render();
+}
+
+async function pollRtcSignals(code) {
+  if (!S.micActive || !S.room || S.room.code !== code || S.room.mode === "bot" || S.rtcBusy) return;
+  S.rtcBusy = true;
+  try {
+    const res = await api(`/rooms/${encodeURIComponent(code)}/rtc?after=${S.rtcAfterSeq}`);
+    S.rtcAfterSeq = Math.max(S.rtcAfterSeq, res.last_seq || 0);
+    for (const sig of res.signals || []) {
+      const pc = await ensureRtcPc(code);
+      if (sig.kind === "join" && S.room.viewer_idx === 0) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await api(`/rooms/${encodeURIComponent(code)}/rtc`, {
+          method: "POST",
+          body: { kind: "offer", data: { sdp: pc.localDescription } },
+        });
+      } else if (sig.kind === "offer" && sig.data?.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(sig.data.sdp));
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await api(`/rooms/${encodeURIComponent(code)}/rtc`, {
+          method: "POST",
+          body: { kind: "answer", data: { sdp: pc.localDescription } },
+        });
+      } else if (sig.kind === "answer" && sig.data?.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(sig.data.sdp));
+      } else if (sig.kind === "ice" && sig.data?.candidate) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(sig.data.candidate)); } catch {}
+      } else if (sig.kind === "leave") {
+        S.micPeerStatus = "Đối thủ đã tắt mic";
+        if (S.tab === "duel") render();
+      }
+    }
+  } catch { /* ignore transient */ }
+  finally { S.rtcBusy = false; }
 }
 
 function startCountdownTick() {
@@ -143,6 +289,7 @@ async function startRoomRealtime(code) {
 async function refreshRoom(code) {
   try {
     S.room = await api(`/rooms/${encodeURIComponent(code)}`);
+    if (S.micActive) pollRtcSignals(code);
     if (S.tab === "duel") render();
   } catch { /* ignore transient */ }
 }
@@ -326,9 +473,9 @@ function renderAuth() {
     <div class="auth-wrap">
       <div class="panel gold auth-card">
         <div class="auth-logo">
-          <img class="auth-icon" src="/assets/icon.png" alt="Arcana Duel" onerror="this.style.display='none'" />
-          <h1>ARCANA DUEL</h1>
-          <p>Đấu bài đối kháng • Custom bộ bài • Mã đấu, QR & Rank Elo</p>
+          <img class="auth-icon" src="/assets/icon.png" alt="Túc Mệnh" onerror="this.style.display='none'" />
+          <h1>TÚC MỆNH</h1>
+          <p>Soft Neo Glass • Đấu Online • QR & Mic Voice Chat • Rank Elo</p>
         </div>
         <div class="tabs">
           <button class="tab-btn ${isLogin ? "active" : ""}" id="tab-login">Đăng nhập</button>
@@ -432,7 +579,7 @@ function renderTopbar() {
   const u = S.user;
   return `
     <header class="topbar">
-      <div class="brand"><img class="brand-img" src="/assets/icon.png" alt="" onerror="this.style.display='none'" /><span>ARCANA DUEL</span></div>
+      <div class="brand"><img class="brand-img" src="/assets/icon.png" alt="" onerror="this.style.display='none'" /><span>TÚC MỆNH</span></div>
       <nav class="nav">
         <button class="nav-btn ${S.tab === "lobby" ? "active" : ""}" data-tab="lobby">Sảnh Đấu</button>
         ${S.room ? `<button class="nav-btn ${S.tab === "duel" ? "active" : ""}" data-tab="duel">Trận Hiện Tại</button>` : ""}
@@ -690,6 +837,18 @@ function renderDuel() {
       ${Object.entries(emotes).map(([id, label]) => `<button class="emote-btn" data-emote="${esc(id)}">${esc(label)}</button>`).join("")}
     </div>` : "";
 
+  const micHtml = !isSpec && room.mode !== "bot" ? `
+    <div class="mic-panel">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+        <span class="mic-dot ${S.micActive && !S.micMuted ? "on" : ""}"></span>
+        <span style="font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.micActive ? (S.micMuted ? "Đang tắt tiếng mic" : S.micPeerStatus) : "Mic phòng đấu")}</span>
+      </div>
+      <div class="row" style="gap:4px">
+        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-mute">${S.micMuted ? "🔇" : "🎙"}</button>` : ""}
+        <button class="btn ${S.micActive ? "btn-mic-on" : "btn-cyan"} btn-sm" id="btn-mic-toggle">${S.micActive ? "Tắt Mic" : "Bật Mic"}</button>
+      </div>
+    </div>` : "";
+
   return `
     <div class="container">
       ${resultBanner}
@@ -745,7 +904,8 @@ function renderDuel() {
         </div>
 
         <aside class="panel">
-          <h4 style="margin:0 0 10px;color:var(--gold)">Nhật Ký Trận Đấu</h4>
+          ${micHtml}
+          <h4 style="margin:0 0 8px;color:var(--ink)">Nhật Ký Trận Đấu</h4>
           <div class="log-box">
             ${st.log.slice().reverse().map((l) => `<div class="log-item ${esc(l.kind)}">${esc(l.text)}</div>`).join("")}
           </div>
@@ -863,6 +1023,8 @@ function bindDuel() {
   bind("btn-end", () => doAction("end_turn"));
   bind("btn-direct", () => doAction("attack", { attacker_zone: S.selectedAttacker, target_zone: null }));
   bind("btn-surrender", () => doAction("surrender"));
+  bind("btn-mic-toggle", () => toggleMic());
+  bind("btn-mic-mute", () => toggleMicMute());
   bind("btn-rematch", async () => {
     try {
       S.room = await api(`/rooms/${encodeURIComponent(S.room.code)}/rematch`, { method: "POST" });

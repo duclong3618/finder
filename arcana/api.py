@@ -71,6 +71,11 @@ class EmoteRequest(BaseModel):
     emote_id: str = Field(..., min_length=1, max_length=24)
 
 
+class RtcSignalRequest(BaseModel):
+    kind: str = Field(..., pattern=r"^(join|leave|offer|answer|ice|mute)$")
+    data: Dict[str, Any] = Field(default_factory=dict)
+
+
 # ---------------------------------------------------------------------------
 # Phụ trợ
 # ---------------------------------------------------------------------------
@@ -264,6 +269,23 @@ def room_rematch(code: str, request: Request, user: Dict[str, Any] = Depends(_cu
 def room_emote(code: str, req: EmoteRequest, request: Request, user: Dict[str, Any] = Depends(_current_user)):
     _rate_limit(request, "emote", 20, 60, user)
     return service.send_emote(user["id"], code, req.emote_id)
+
+
+@api.post("/rooms/{code}/rtc")
+def post_rtc_signal(code: str, req: RtcSignalRequest, request: Request, user: Dict[str, Any] = Depends(_current_user)):
+    _rate_limit(request, "rtc", 180, 60, user)
+    room = service.get_room(user["id"], code)
+    if room.get("is_spectator"):
+        raise HTTPException(status_code=403, detail="Khán giả không dùng mic trong phòng đấu.")
+    seq = events.push_rtc_signal(room["code"], user["id"], req.kind, req.data)
+    return {"ok": True, "seq": seq}
+
+
+@api.get("/rooms/{code}/rtc")
+def get_rtc_signals(code: str, after: int = 0, user: Dict[str, Any] = Depends(_current_user)):
+    room = service.get_room(user["id"], code)
+    signals, last_seq = events.pull_rtc_signals(room["code"], user["id"], after_seq=after)
+    return {"signals": signals, "last_seq": last_seq}
 
 
 # ---------------------------------------------------------------------------

@@ -15,6 +15,10 @@ TICKET_TTL_SECONDS = 60.0
 _lock = threading.Lock()
 _versions: Dict[str, int] = {}
 _tickets: Dict[str, Tuple[int, float]] = {}  # ticket -> (user_id, expires_monotonic)
+_rtc_seq = 0
+_rtc_signals: Dict[str, list] = {}  # room_code -> [(seq, from_uid, kind, data, expires_monotonic)]
+RTC_TTL_SECONDS = 90.0
+RTC_MAX_PER_ROOM = 60
 
 
 def notify_user(*user_ids: Optional[Iterable[int]]) -> None:
@@ -79,7 +83,45 @@ def consume_ticket(ticket: str) -> Optional[int]:
         return user_id
 
 
+def push_rtc_signal(room_code: str, from_uid: int, kind: str, data: dict) -> int:
+    global _rtc_seq
+    code = room_code.strip().upper()
+    now = time.monotonic()
+    with _lock:
+        _rtc_seq += 1
+        seq = _rtc_seq
+        bucket = _rtc_signals.setdefault(code, [])
+        bucket[:] = [item for item in bucket if item[4] > now]
+        bucket.append((seq, int(from_uid), kind, data, now + RTC_TTL_SECONDS))
+        if len(bucket) > RTC_MAX_PER_ROOM:
+            del bucket[:-RTC_MAX_PER_ROOM]
+        k = f"r:{code}"
+        _versions[k] = _versions.get(k, 0) + 1
+    return seq
+
+
+def pull_rtc_signals(room_code: str, viewer_uid: int, after_seq: int = 0) -> Tuple[list, int]:
+    code = room_code.strip().upper()
+    now = time.monotonic()
+    with _lock:
+        bucket = _rtc_signals.get(code)
+        if not bucket:
+            return [], after_seq
+        bucket[:] = [item for item in bucket if item[4] > now]
+        out = []
+        last = after_seq
+        for seq, from_uid, kind, data, _ in bucket:
+            if seq > last:
+                last = seq
+            if seq > after_seq and from_uid != int(viewer_uid):
+                out.append({"seq": seq, "from_uid": from_uid, "kind": kind, "data": data})
+        return out, last
+
+
 def reset() -> None:
+    global _rtc_seq
     with _lock:
         _versions.clear()
         _tickets.clear()
+        _rtc_signals.clear()
+        _rtc_seq = 0

@@ -232,7 +232,7 @@ def test_web_ui_and_card_assets_served(ctx):
     client, _ = ctx
     page = client.get("/")
     assert page.status_code == 200
-    assert "Arcana Duel" in page.text
+    assert "Túc Mệnh" in page.text
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/styles.css").status_code == 200
 
@@ -351,5 +351,28 @@ def test_room_qr_and_open_rooms_list(ctx):
 
     open_list = client.get(f"{API}/rooms/open", headers=h2).json()["rooms"]
     assert any(r["code"] == code and r["host_name"] == "Host QR" for r in open_list)
+
+
+def test_webrtc_mic_signaling(ctx):
+    client, _ = ctx
+    h1, _, _ = register(client, "mic_p1", "Mic One")
+    h2, _, _ = register(client, "mic_p2", "Mic Two")
+
+    code = client.post(f"{API}/rooms", headers=h1, json={"mode": "code"}).json()["code"]
+    assert client.post(f"{API}/rooms/join", headers=h2, json={"code": code}).status_code == 200
+
+    # P1 gửi tín hiệu join/offer -> P1 tự pull sẽ không thấy tín hiệu của chính mình
+    post1 = client.post(f"{API}/rooms/{code}/rtc", headers=h1, json={"kind": "join", "data": {}})
+    assert post1.status_code == 200
+    assert client.get(f"{API}/rooms/{code}/rtc?after=0", headers=h1).json()["signals"] == []
+
+    # P2 pull sẽ nhận được tín hiệu join của P1
+    got = client.get(f"{API}/rooms/{code}/rtc?after=0", headers=h2).json()
+    assert len(got["signals"]) == 1
+    assert got["signals"][0]["kind"] == "join"
+
+    # Pull tiếp với after=last_seq -> không lặp lại
+    got2 = client.get(f"{API}/rooms/{code}/rtc?after={got['last_seq']}", headers=h2).json()
+    assert got2["signals"] == []
 
 
