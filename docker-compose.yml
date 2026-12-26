@@ -1,28 +1,10 @@
 services:
-  api:
+  arcana:
     build: .
-    container_name: autocore-api
+    container_name: arcana-duel
     restart: unless-stopped
     env_file:
       - .env
-    environment:
-      - DB_PATH=/app/data/licenses.db
-    volumes:
-      - ./data:/app/data
     ports:
       - "8000:8000"
-    command: uvicorn server.main:app --host 0.0.0.0 --port 8000
-
-  bot:
-    build: .
-    container_name: autocore-bot
-    restart: unless-stopped
-    depends_on:
-      - api
-    env_file:
-      - .env
-    environment:
-      - DB_PATH=/app/data/licenses.db
-    volumes:
-      - ./data:/app/data
-    command: python bot/telegram_admin.py
+    command: uvicorn arcana.main:app --host 0.0.0.0 --port 8000

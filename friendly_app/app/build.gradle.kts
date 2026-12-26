@@ -19,8 +19,8 @@ android {
         applicationId = "com.friendly.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         val serverUrl = releaseProps.getProperty("serverUrl", "http://10.0.2.2:8000")
         buildConfigField("String", "BASE_SERVER_URL", "\"$serverUrl\"")
@@ -28,7 +28,7 @@ android {
 
     buildFeatures {
         buildConfig = true
-        viewBinding = true
+        viewBinding = false
     }
 
     signingConfigs {
@@ -69,17 +69,4 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
-
-    // Bản đồ OpenStreetMap (CARTO dark tiles), không cần API key
-    implementation("org.osmdroid:osmdroid-android:6.1.18")
-
-    // Tạo mã QR mời
-    implementation("com.google.zxing:core:3.5.3")
-
-    // Quét QR mã mời bằng camera (chạy offline)
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mlkit:barcode-scanning:17.2.0")
 }

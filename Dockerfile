@@ -8,14 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY server ./server
-COPY friendly ./friendly
-COPY bot ./bot
-COPY simulator ./simulator
+COPY arcana ./arcana
 COPY tests ./tests
-
-RUN mkdir -p /app/data
 
 EXPOSE 8000
 
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "arcana.main:app", "--host", "0.0.0.0", "--port", "8000"]

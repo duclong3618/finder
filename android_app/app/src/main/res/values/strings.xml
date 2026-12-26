@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Focalors</string>
-    <string name="accessibility_service_label">Focalors Automation</string>
-    <string name="accessibility_service_description">Đọc cây UI Node, nhận diện nút X đóng quảng cáo thông minh và giả lập thao tác vuốt cong Bezier.</string>
-</resources>

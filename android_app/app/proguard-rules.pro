@@ -1,4 +1,0 @@
--keepattributes Signature
--keep class com.autocore.app.AutoCoreAccessibilityService { *; }
--keep class com.autocore.app.FloatingOverlayService { *; }
--dontwarn org.json.**
