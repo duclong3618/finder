@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HUD pill collapsed - cute pill với glow green -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:startColor="#EE0E0B1A"
+        android:endColor="#EE130F1E"
+        android:angle="135"/>
+    <stroke android:width="1.5dp" android:color="#AA00FFB3"/>
+    <corners android:radius="50dp"/>
+</shape>
