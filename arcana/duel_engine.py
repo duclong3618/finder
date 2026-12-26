@@ -75,6 +75,7 @@ def _build_player_state(name: str, user_id: Optional[int], deck_ids: List[int], 
         "freeze_attacks_turns": 0,
         "fate": 0,
         "fate_used": False,
+        "rps_cd": 0,
     }
     return state, seq
 
@@ -638,6 +639,27 @@ def apply_action(state: Dict[str, Any], player_idx: int, action: str, payload: O
         _check_winner(state)
         return True, "Đã đổi toàn bộ bài trên tay!"
 
+    if action == "millennium_rps":
+        if int(pl.get("rps_cd", 0)) > 0:
+            return False, f"Trò ngàn năm đang hồi chiêu ({pl['rps_cd']} lượt)."
+        choice = str(payload.get("choice", "")).lower()
+        if choice not in ("bua", "bao", "keo"):
+            return False, "Chọn Búa, Bao hoặc Kéo."
+        ai_choice = random.choice(["bua", "bao", "keo"])
+        names = {"bua": "Búa", "bao": "Bao", "keo": "Kéo"}
+        if choice == ai_choice:
+            _log(state, f"Trò ngàn năm: {pl['name']} hòa ({names[choice]}) — thử lại!", "phase")
+            return True, f"Hòa ({names[choice]})! Chơi lại không mất hồi chiêu."
+        wins = (choice == "bua" and ai_choice == "keo") or (choice == "bao" and ai_choice == "bua") or (choice == "keo" and ai_choice == "bao")
+        pl["rps_cd"] = 3
+        if wins:
+            pl["lp"] += 800
+            _draw_card(state, player_idx, 1)
+            _log(state, f"Trò ngàn năm: {pl['name']} thắng ({names[choice]} vs {names[ai_choice]})! +800 LP & rút 1 lá!", "spell")
+            return True, f"Thắng ({names[choice]} vs {names[ai_choice]})! +800 LP & +1 lá."
+        _log(state, f"Trò ngàn năm: {pl['name']} thua ({names[choice]} vs {names[ai_choice]}).", "phase")
+        return True, f"Thua ({names[choice]} vs {names[ai_choice]})."
+
     if action == "special_summon":
         if state["phase"] != "main":
             return False, "Chỉ đặc triệu hồi trong Main Phase."
@@ -828,6 +850,8 @@ def apply_action(state: Dict[str, Any], player_idx: int, action: str, payload: O
         nxt = 1 - player_idx
         nxt_pl = state["players"][nxt]
         nxt_pl["normal_summon_used"] = False
+        if int(nxt_pl.get("rps_cd", 0)) > 0:
+            nxt_pl["rps_cd"] = max(0, int(nxt_pl["rps_cd"]) - 1)
         for m in nxt_pl["monsters"]:
             if m is not None:
                 m["attacked"] = False
@@ -972,6 +996,8 @@ def view_for(state: Dict[str, Any], viewer_idx: int) -> Dict[str, Any]:
             "st": st,
             "grave_count": len(p["grave"]),
             "grave_top": p["grave"][-1] if p["grave"] else None,
+            "grave_list": [{"name": c["name"], "atk": c["atk"], "def": c["def"], "kind": c["kind"], "image": c["image"]} for c in p["grave"][-12:]] if is_self else [],
+            "rps_cd": int(p.get("rps_cd", 0)) if is_self else 0,
             "normal_summon_used": p["normal_summon_used"] if is_self else False,
             "freeze_attacks_turns": p["freeze_attacks_turns"],
             "fate": int(p.get("fate", 0)),

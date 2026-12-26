@@ -161,6 +161,16 @@ def get_me(user: Dict[str, Any] = Depends(_current_user)):
     return user
 
 
+@api.get("/fortune")
+def get_daily_fortune(user: Dict[str, Any] = Depends(_current_user)):
+    return {"fortune": service.get_fortune(user["id"])}
+
+
+@api.post("/fortune/roll")
+def roll_daily_fortune(user: Dict[str, Any] = Depends(_current_user)):
+    return {"fortune": service.roll_fortune(user["id"])}
+
+
 @api.patch("/me")
 def update_me(req: UpdateProfileRequest, user: Dict[str, Any] = Depends(_current_user)):
     return service.update_profile(user["id"], display_name=req.display_name, active_deck_id=req.active_deck_id)

@@ -33,11 +33,14 @@ const S = {
   // Mic / WebRTC voice chat state
   micActive: false,
   micMuted: false,
+  remoteMuted: false,
   micPeerStatus: "Chưa bật mic",
   rtcPc: null,
   rtcStream: null,
   rtcAfterSeq: 0,
   rtcBusy: false,
+  fortune: null,
+  lastEmoteKey: "",
 };
 
 let audioCtx = null;
@@ -286,12 +289,38 @@ async function startRoomRealtime(code) {
   }
 }
 
+function showFlyingSticker(text) {
+  const fly = document.createElement("div");
+  fly.className = "fly-sticker";
+  fly.textContent = text;
+  document.body.appendChild(fly);
+  setTimeout(() => fly.remove(), 1500);
+}
+
 async function refreshRoom(code) {
   try {
-    S.room = await api(`/rooms/${encodeURIComponent(code)}`);
+    const next = await api(`/rooms/${encodeURIComponent(code)}`);
+    // Phát hiện emote mới từ đối thủ qua SSE để bay sticker!
+    const logs = next?.state?.log || [];
+    const lastEmote = [...logs].reverse().find((l) => l.kind === "emote");
+    if (lastEmote) {
+      const key = `${lastEmote.t}:${lastEmote.text}`;
+      if (S.lastEmoteKey && S.lastEmoteKey !== key) {
+        showFlyingSticker(lastEmote.text.split(": ").slice(1).join(": ") || lastEmote.text);
+      }
+      S.lastEmoteKey = key;
+    }
+    S.room = next;
     if (S.micActive) pollRtcSignals(code);
     if (S.tab === "duel") render();
   } catch { /* ignore transient */ }
+}
+
+async function loadFortune() {
+  try {
+    const res = await api("/fortune");
+    S.fortune = res.fortune || null;
+  } catch { S.fortune = null; }
 }
 
 async function loadChallenge(username = "") {
@@ -405,7 +434,7 @@ async function bootstrap() {
   if (S.token) {
     try {
       S.user = await api("/me");
-      await Promise.all([loadDecks(), loadOpenRooms()]);
+      await Promise.all([loadDecks(), loadOpenRooms(), loadFortune()]);
       if (S.pendingRoom) {
         const code = S.pendingRoom;
         S.pendingRoom = "";
@@ -591,11 +620,16 @@ function renderAuth() {
   };
 }
 
+function rankClass(rank) {
+  const r = String(rank || "Silver").split(" ")[0];
+  return `rank-frame-${r}`;
+}
+
 function renderTopbar() {
   const u = S.user;
   return `
     <header class="topbar">
-      <div class="brand"><img class="brand-img" src="/assets/icon.png" alt="" onerror="this.style.display='none'" /><span>TÚC MỆNH</span></div>
+      <div class="brand"><img class="brand-img ${rankClass(u.rank)}" src="/assets/icon.png" alt="" onerror="this.style.display='none'" /><span>TÚC MỆNH</span></div>
       <nav class="nav">
         <button class="nav-btn ${S.tab === "lobby" ? "active" : ""}" data-tab="lobby">Sảnh Đấu</button>
         ${S.room ? `<button class="nav-btn ${S.tab === "duel" ? "active" : ""}" data-tab="duel">Trận Hiện Tại</button>` : ""}
@@ -605,7 +639,7 @@ function renderTopbar() {
       </nav>
       <div class="row" style="gap:6px">
         <button class="btn btn-ghost btn-sm" id="btn-mute" title="Bật/tắt âm thanh">${S.muted ? "🔇" : "🔊"}</button>
-        <span class="badge gold">★ ${esc(u.rating)} (${esc(u.rank)})</span>
+        <span class="badge gold ${rankClass(u.rank)}">★ ${esc(u.rating)} (${esc(u.rank)})</span>
       </div>
     </header>`;
 }
@@ -640,7 +674,12 @@ function renderLobby() {
             <div style="font-size:22px;font-weight:800">${esc(u.display_name)}</div>
             <div class="muted">@${esc(u.username)} • Bộ bài đang dùng: <strong style="color:var(--gold)">${esc(activeDeck?.name || "Starter Deck")} (${activeDeck?.count || 0} lá)</strong></div>
           </div>
-          <span class="badge gold" style="font-size:13px;padding:6px 12px">${esc(u.rank)} • ${u.rating} Elo</span>
+          <div class="row" style="gap:6px">
+            ${S.fortune
+              ? `<span class="badge gold">Quẻ hôm nay: ${esc(S.fortune.name)}${S.fortune.used ? " ✓" : ""}</span>`
+              : `<button class="btn btn-gold btn-sm" id="btn-roll-fortune">Rút Quẻ Hôm Nay</button>`}
+            <span class="badge gold ${rankClass(u.rank)}" style="font-size:12px;padding:5px 10px">${esc(u.rank)} • ${u.rating} Elo</span>
+          </div>
         </div>
         <div class="hero-stats">
           <div class="stat"><div class="k">Thắng</div><div class="v" style="color:var(--green)">${u.wins}</div></div>
@@ -698,6 +737,15 @@ function renderLobby() {
 }
 
 function bindLobby() {
+  const rf = document.getElementById("btn-roll-fortune");
+  if (rf) rf.onclick = async () => {
+    try {
+      const res = await api("/fortune/roll", { method: "POST" });
+      S.fortune = res.fortune;
+      toast(`Quẻ ${S.fortune.name}: ${S.fortune.desc}`);
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
   document.getElementById("btn-bot").onclick = async () => {
     try {
       S.room = await api("/rooms/bot", { method: "POST" });
@@ -858,11 +906,13 @@ function renderDuel() {
     <div class="mic-panel">
       <div style="display:flex;align-items:center;gap:6px;min-width:0">
         <span class="mic-dot ${S.micActive && !S.micMuted ? "on" : ""}"></span>
-        <span style="font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.micActive ? (S.micMuted ? "Đang tắt tiếng mic" : S.micPeerStatus) : "Mic phòng đấu")}</span>
+        <span style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.micActive ? (S.micMuted ? "Tắt tiếng" : S.micPeerStatus) : "Mic")}</span>
       </div>
-      <div class="row" style="gap:4px">
+      <div class="row" style="gap:3px;flex-wrap:nowrap">
+        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-ptt" title="Giữ để nói">PTT</button>` : ""}
         ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-mic-mute">${S.micMuted ? "🔇" : "🎙"}</button>` : ""}
-        <button class="btn ${S.micActive ? "btn-mic-on" : "btn-cyan"} btn-sm" id="btn-mic-toggle">${S.micActive ? "Tắt Mic" : "Bật Mic"}</button>
+        ${S.micActive ? `<button class="btn btn-ghost btn-sm" id="btn-remote-mute" title="Tắt tiếng đối thủ">${S.remoteMuted ? "🙉" : "🔊"}</button>` : ""}
+        <button class="btn ${S.micActive ? "btn-mic-on" : "btn-cyan"} btn-sm" id="btn-mic-toggle">${S.micActive ? "Tắt" : "Bật Mic"}</button>
       </div>
     </div>` : "";
 
@@ -912,7 +962,8 @@ function renderDuel() {
             <div class="row" style="gap:5px;flex-wrap:nowrap">
               <strong>${esc(me.name)}</strong>
               <span class="badge">Bộ: ${me.deck_count}</span>
-              <span class="badge">Mộ: ${me.grave_count}</span>
+              <button class="badge" id="btn-my-grave" style="cursor:pointer">Mộ: ${me.grave_count}</button>
+              ${!isSpec && st.is_my_turn ? `<button class="btn btn-purple btn-sm" id="btn-rps" ${me.rps_cd > 0 ? "disabled" : ""} style="padding:2px 6px;font-size:9.5px">${me.rps_cd > 0 ? `Chờ ${me.rps_cd}` : "Oẳn tù tì"}</button>` : ""}
               ${!isSpec ? `
               <span class="fate-mini">
                 <span>Cải mệnh</span>
@@ -1061,6 +1112,53 @@ function bindDuel() {
   bind("btn-surrender", () => doAction("surrender"));
   bind("btn-mic-toggle", () => toggleMic());
   bind("btn-mic-mute", () => toggleMicMute());
+  bind("btn-remote-mute", () => {
+    S.remoteMuted = !S.remoteMuted;
+    const aud = document.getElementById("remote-audio");
+    if (aud) aud.muted = S.remoteMuted;
+    render();
+  });
+  const ptt = document.getElementById("btn-mic-ptt");
+  if (ptt && S.rtcStream) {
+    const setTalk = (on) => {
+      S.micMuted = !on;
+      S.rtcStream.getAudioTracks().forEach((t) => { t.enabled = on; });
+      const dot = document.querySelector(".mic-dot");
+      if (dot) dot.classList.toggle("on", on);
+    };
+    ptt.onpointerdown = () => setTalk(true);
+    ptt.onpointerup = ptt.onpointercancel = ptt.onpointerleave = () => setTalk(false);
+  }
+  bind("btn-my-grave", () => {
+    const list = st.me.grave_list || [];
+    modalRoot.innerHTML = `
+      <div class="modal-bg" id="g-bg"><div class="modal">
+        <h3 style="margin:0 0 8px">Mộ Bài Của Bạn (${st.me.grave_count})</h3>
+        ${list.length ? `<div class="deck-list">${list.slice().reverse().map((c) => `
+          <div class="deck-row"><img src="${esc(c.image)}" alt="" /><div><strong>${esc(c.name)}</strong><div class="muted" style="font-size:11px">${c.kind === "monster" ? `${c.atk}/${c.def}` : c.kind.toUpperCase()}</div></div></div>`).join("")}</div>` : `<div class="muted">Mộ bài đang trống.</div>`}
+        <div class="row mt-1" style="justify-content:center"><button class="btn btn-ghost btn-sm" id="g-close">Đóng</button></div>
+      </div></div>`;
+    document.getElementById("g-close").onclick = () => (modalRoot.innerHTML = "");
+    document.getElementById("g-bg").onclick = (e) => { if (e.target.id === "g-bg") modalRoot.innerHTML = ""; };
+  });
+  bind("btn-rps", () => {
+    modalRoot.innerHTML = `
+      <div class="modal-bg" id="r-bg"><div class="modal" style="text-align:center">
+        <h3 style="margin:0 0 6px">Trò Ngàn Năm — Oẳn Tù Tì</h3>
+        <p class="muted" style="margin:0 0 10px">Thắng nhận <strong>+800 LP & rút 1 lá</strong> (hồi chiêu 3 lượt).</p>
+        <div class="row" style="justify-content:center">
+          <button class="btn btn-gold btn-sm" data-rps="bua">Búa</button>
+          <button class="btn btn-cyan btn-sm" data-rps="bao">Bao</button>
+          <button class="btn btn-purple btn-sm" data-rps="keo">Kéo</button>
+          <button class="btn btn-ghost btn-sm" id="r-close">Đóng</button>
+        </div>
+      </div></div>`;
+    document.getElementById("r-close").onclick = () => (modalRoot.innerHTML = "");
+    document.getElementById("r-bg").onclick = (e) => { if (e.target.id === "r-bg") modalRoot.innerHTML = ""; };
+    document.querySelectorAll("[data-rps]").forEach((b) => {
+      b.onclick = () => { modalRoot.innerHTML = ""; doAction("millennium_rps", { choice: b.dataset.rps }); };
+    });
+  });
   bind("btn-rematch", async () => {
     try {
       S.room = await api(`/rooms/${encodeURIComponent(S.room.code)}/rematch`, { method: "POST" });

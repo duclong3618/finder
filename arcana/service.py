@@ -534,6 +534,53 @@ def _apply_elo_result(database, room: Dict[str, Any]) -> None:
     )
 
 
+FORTUNES = [
+    {"name": "Đại Cát", "desc": "Rút thêm 1 lá bài đầu trận!", "bonus": "draw"},
+    {"name": "Trung Cát", "desc": "Khởi đầu trận với +500 LP.", "bonus": "hp500"},
+    {"name": "Tiểu Cát", "desc": "Khởi đầu trận với +250 LP.", "bonus": "hp250"},
+    {"name": "Bình", "desc": "Tâm tĩnh như nước — trận đấu cân bằng.", "bonus": "none"},
+    {"name": "Hung", "desc": "Khởi đầu sẵn 30% Nghịch Thiên Cải Mệnh.", "bonus": "fate30"},
+]
+
+
+def get_fortune(user_id: int) -> Optional[Dict[str, Any]]:
+    database = get_db()
+    today = utc_now().strftime("%Y-%m-%d")
+    doc = database.users.find_one({"_id": int(user_id)})
+    f = (doc or {}).get("fortune")
+    if isinstance(f, dict) and f.get("date") == today:
+        return f
+    return None
+
+
+def roll_fortune(user_id: int) -> Dict[str, Any]:
+    database = get_db()
+    existing = get_fortune(user_id)
+    if existing:
+        return existing
+    today = utc_now().strftime("%Y-%m-%d")
+    picked = secrets.choice(FORTUNES)
+    fortune = {"date": today, **picked, "used": False}
+    database.users.update_one({"_id": int(user_id)}, {"$set": {"fortune": fortune}})
+    return fortune
+
+
+def _apply_daily_fortune(database, user_id: int, player_state: Dict[str, Any]) -> None:
+    f = get_fortune(user_id)
+    if not f or f.get("used"):
+        return
+    bonus = f.get("bonus")
+    if bonus == "hp500":
+        player_state["lp"] += 500
+    elif bonus == "hp250":
+        player_state["lp"] += 250
+    elif bonus == "fate30":
+        player_state["fate"] = min(100, int(player_state.get("fate", 0)) + 30)
+    elif bonus == "draw" and player_state["deck"]:
+        player_state["hand"].append(player_state["deck"].pop())
+    database.users.update_one({"_id": int(user_id)}, {"$set": {"fortune.used": True}})
+
+
 def create_bot_duel(user_id: int) -> Dict[str, Any]:
     database = get_db()
     uid = int(user_id)
@@ -544,6 +591,7 @@ def create_bot_duel(user_id: int) -> Dict[str, Any]:
     p0_deck = _get_active_deck_cards(database, uid)
     ai_deck = build_ai_deck()
     state = duel_engine.new_duel_state(user["display_name"], uid, p0_deck, "Seto Bot (AI)", None, ai_deck)
+    _apply_daily_fortune(database, uid, state["players"][0])
     now = utc_now()
     room = {
         "code": code,
@@ -612,6 +660,8 @@ def join_room(user_id: int, code: str) -> Dict[str, Any]:
     d0 = _get_active_deck_cards(database, p0["_id"])
     d1 = _get_active_deck_cards(database, p1["_id"])
     state = duel_engine.new_duel_state(p0["display_name"], p0["_id"], d0, p1["display_name"], p1["_id"], d1)
+    _apply_daily_fortune(database, p0["_id"], state["players"][0])
+    _apply_daily_fortune(database, p1["_id"], state["players"][1])
     database.rooms.update_one(
         {"_id": room["_id"]},
         {"$set": {"players": [p0["_id"], p1["_id"]], "status": "playing", "state": state}},

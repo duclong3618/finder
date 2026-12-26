@@ -449,3 +449,20 @@ def test_exodia_thuy_long_bnb_and_fate_redraw(ctx):
     assert len(st2["players"][0]["hand"]) >= 4
 
 
+def test_daily_fortune_and_millennium_rps(ctx):
+    client, _ = ctx
+    h, _, _ = register(client, "fortune_u", "Fortune User")
+    assert client.get(f"{API}/fortune", headers=h).json()["fortune"] is None
+    rolled = client.post(f"{API}/fortune/roll", headers=h).json()["fortune"]
+    assert rolled["name"] in ("Đại Cát", "Trung Cát", "Tiểu Cát", "Bình", "Hung")
+    # Roll lại trong ngày trả về cùng 1 quẻ
+    rolled2 = client.post(f"{API}/fortune/roll", headers=h).json()["fortune"]
+    assert rolled2["name"] == rolled["name"]
+
+    # Trò ngàn năm Oẳn tù tì trong phòng đấu Bot
+    room = client.post(f"{API}/rooms/bot", headers=h).json()
+    rps = client.post(f"{API}/rooms/{room['code']}/action", headers=h, json={"action": "millennium_rps", "payload": {"choice": "bua"}})
+    assert rps.status_code == 200
+    assert isinstance(rps.json()["state"]["me"]["grave_list"], list)
+
+

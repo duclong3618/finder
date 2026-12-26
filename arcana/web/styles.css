@@ -378,7 +378,21 @@ button { cursor: pointer; border: 0; background: none; }
 .mic-dot {
   width: 9px; height: 9px; border-radius: 50%; background: #b2a7cc; display: inline-block;
 }
-.mic-dot.on { background: #21a67a; box-shadow: 0 0 8px #21a67a; }
+.mic-dot.on {
+  background: #21a67a;
+  box-shadow: 0 0 0 3px rgba(33, 166, 122, 0.25), 0 0 10px #21a67a;
+  animation: micPulse 1.1s ease-in-out infinite;
+}
+@keyframes micPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(33, 166, 122, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(33, 166, 122, 0.12); }
+}
+.rank-frame-Bronze { border-color: #c98a5b !important; }
+.rank-frame-Silver { border-color: #9ba8bd !important; }
+.rank-frame-Gold { border-color: #f2b441 !important; box-shadow: 0 0 12px rgba(242, 180, 65, 0.35); }
+.rank-frame-Platinum { border-color: #4ec7d4 !important; box-shadow: 0 0 12px rgba(78, 199, 212, 0.4); }
+.rank-frame-Legend { border-color: #a855f7 !important; box-shadow: 0 0 14px rgba(168, 85, 247, 0.45); }
+.rank-frame-King { border-color: #ffd700 !important; box-shadow: 0 0 16px rgba(255, 215, 0, 0.55); }
 
 /* ---- Deck Builder ---- */
 .deck-layout { display: grid; grid-template-columns: 1fr 330px; gap: 14px; align-items: start; }
