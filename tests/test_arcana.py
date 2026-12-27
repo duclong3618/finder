@@ -235,6 +235,13 @@ def test_web_ui_and_card_assets_served(ctx):
     assert "Túc Mệnh" in page.text
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/styles.css").status_code == 200
+    # Sân 3D: module, loader GLTF và model Arona local
+    assert client.get("/static/arena3d.js").status_code == 200
+    assert client.get("/static/silkShade.js").status_code == 200
+    assert client.get("/assets/vendor/GLTFLoader.js").status_code == 200
+    arona = client.get("/assets/models/blue-archive-arona_shadeless.glb")
+    assert arona.status_code == 200
+    assert len(arona.content) > 100000
 
     catalog = client.get(f"{API}/cards").json()["cards"]
     first_img = catalog[0]["image"]

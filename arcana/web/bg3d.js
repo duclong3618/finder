@@ -21,6 +21,7 @@
     if (on) {
       if (!renderer) init();
       running = true;
+      loadBgArona();
     } else {
       running = false;
       if (renderer) {
@@ -29,6 +30,138 @@
           if (ctx) ctx.clear(ctx.COLOR_BUFFER_BIT | ctx.DEPTH_BUFFER_BIT);
         } catch {}
       }
+    }
+  }
+
+  const ARONA_KEY = "tm_arona3d";
+  const ARONA_URL = "/assets/models/blue-archive-arona_shadeless.glb";
+  let bgArona = null;
+  let bgAronaLoading = false;
+  function isAronaOn() {
+    const v = localStorage.getItem(ARONA_KEY);
+    return v === null ? true : v === "1";
+  }
+  function setArona(on) {
+    localStorage.setItem(ARONA_KEY, on ? "1" : "0");
+    if (on) {
+      loadBgArona();
+      if (bgArona) bgArona.visible = true;
+    } else if (bgArona) {
+      bgArona.visible = false;
+    }
+  }
+  const CHAR_VERT = `
+    #include <common>
+    #include <skinning_pars_vertex>
+    varying vec2 vUv;
+    varying vec3 vN;
+    varying vec3 vV;
+    void main(){
+      vUv = uv;
+      vec3 transformed = vec3(position);
+      vec3 objectNormal = vec3(normal);
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+      vN = normalize(normalMatrix * objectNormal);
+      vV = -mvPosition.xyz;
+      gl_Position = projectionMatrix * mvPosition;
+    }`;
+  const CHAR_FRAG = `
+    precision highp float;
+    uniform sampler2D uMap;
+    uniform float uRim;
+    uniform float uSpec;
+    uniform vec3 uRimCol;
+    varying vec2 vUv;
+    varying vec3 vN;
+    varying vec3 vV;
+    void main(){
+      vec4 base = texture2D(uMap, vUv);
+      vec3 n = normalize(vN);
+      vec3 v = normalize(vV);
+      vec3 l = normalize(vec3(0.35, 0.75, 0.55));
+      float ndl = dot(n, l) * 0.5 + 0.5;
+      float shade = mix(0.66, 1.06, smoothstep(0.12, 0.95, ndl));
+      float fill = 0.5 + 0.5 * dot(n, normalize(vec3(-0.6, 0.25, 0.55)));
+      shade += 0.07 * fill;
+      vec3 col = base.rgb * shade;
+      float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.6);
+      col += uRimCol * rim * uRim;
+      float spec = pow(clamp(dot(reflect(-l, n), v), 0.0, 1.0), 26.0);
+      col += vec3(1.0, 0.96, 0.9) * spec * uSpec;
+      gl_FragColor = vec4(col, base.a);
+    }`;
+  // Giống bản trong arena3d.js: model Arona gốc là unlit phẳng, thay bằng shader có sáng/tối + viền sáng.
+  function stylizeArona(root) {
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const out = mats.map((m) => {
+        if (!m || !m.map) return m;
+        const nm = (m.name || "") + " " + (o.name || "");
+        if (/halo/i.test(nm)) return m;
+        const hair = /hair/i.test(nm), face = /face|eye|brow/i.test(nm);
+        return new THREE.ShaderMaterial({
+          uniforms: {
+            uMap: { value: m.map },
+            uRim: { value: hair ? 0.32 : face ? 0.06 : 0.16 },
+            uSpec: { value: hair ? 0.4 : face ? 0.04 : 0.14 },
+            uRimCol: { value: new THREE.Color(0xc7d8ff) },
+          },
+          vertexShader: CHAR_VERT, fragmentShader: CHAR_FRAG,
+          skinning: !!m.skinning, transparent: !!m.transparent, depthWrite: !m.transparent, side: THREE.FrontSide,
+        });
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    });
+  }
+  function contactShadow(radius) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const x = cv.getContext("2d");
+    const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(0.55, "rgba(0,0,0,0.26)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.8, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.012;
+    return m;
+  }
+  function loadBgArona() {
+    if (bgAronaLoading) return;
+    if (!renderer) return;
+    if (bgArona) { bgArona.visible = isAronaOn(); return; }
+    if (typeof THREE === "undefined" || !THREE.GLTFLoader) return;
+    const world = renderer.userData && renderer.userData.world;
+    if (!world) return;
+    bgAronaLoading = true;
+    try {
+      new THREE.GLTFLoader().load(ARONA_URL, (g) => {
+        bgAronaLoading = false;
+        const root = g.scene;
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const s = 3.35 / Math.max(0.001, size.y);
+        root.scale.setScalar(s);
+        root.position.set(-(box.min.x + box.max.x) * 0.5 * s, -box.min.y * s, -(box.min.z + box.max.z) * 0.5 * s);
+        root.traverse((o) => {
+          if (o.isMesh || o.isSkinnedMesh) {
+            o.frustumCulled = false;
+            if (o.material && o.material.transparent) o.material.depthWrite = false;
+          }
+        });
+        stylizeArona(root);
+        bgArona = new THREE.Group();
+        bgArona.add(root);
+        bgArona.add(contactShadow(1.0));
+        bgArona.position.set(0, 0.25, 0);
+        bgArona.visible = isAronaOn();
+        world.add(bgArona);
+      }, undefined, () => { bgAronaLoading = false; });
+    } catch {
+      bgAronaLoading = false;
     }
   }
 
@@ -45,6 +178,7 @@
       const camera = new T.PerspectiveCamera(45, 1, 0.1, 400);
       const world = new T.Group();
       scene.add(world);
+      renderer.userData = { world };
 
       // Ánh sáng dịu kiểu pastel / vũ trụ mềm
       scene.add(new T.HemisphereLight(0xf3e8ff, 0x2c2459, 0.85));
@@ -238,6 +372,7 @@
       };
       window.addEventListener("resize", resize);
       resize();
+      loadBgArona();
 
       const still = window.matchMedia("(prefers-reduced-motion: reduce)");
       renderer.setAnimationLoop((ms) => {
@@ -251,6 +386,11 @@
         stars.rotation.y = t * 0.007;
         planets.forEach((p, i) => { p.rotation.y = Math.sin(t * 0.3 + i) * 0.3; });
         gems.forEach((g, i) => { g.rotation.y = t; g.position.y = 1.4 + Math.sin(t * 1.5 + i) * 0.3; });
+        if (bgArona) {
+          bgArona.visible = isAronaOn();
+          bgArona.rotation.y = Math.sin(t * 0.45) * 0.2;
+          bgArona.position.y = 0.25 + Math.sin(t * 1.2) * 0.03;
+        }
         renderer.render(scene, camera);
       });
     } catch {
@@ -258,7 +398,7 @@
     }
   }
 
-  window.TucMenhBg3D = { isEnabled, setEnabled, init };
+  window.TucMenhBg3D = { isEnabled, setEnabled, init, isAronaOn, setArona };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => setEnabled(isEnabled()));
   } else {

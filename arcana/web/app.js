@@ -633,6 +633,7 @@ function renderTopbar() {
       <nav class="nav">
         <button class="nav-btn ${S.tab === "lobby" ? "active" : ""}" data-tab="lobby">Sảnh Đấu</button>
         ${S.room ? `<button class="nav-btn ${S.tab === "duel" ? "active" : ""}" data-tab="duel">Trận Hiện Tại</button>` : ""}
+        <button class="nav-btn ${S.tab === "3d" ? "active" : ""}" data-tab="3d">3D</button>
         <button class="nav-btn ${S.tab === "deck" ? "active" : ""}" data-tab="deck">Bộ Bài</button>
         <button class="nav-btn ${S.tab === "rank" ? "active" : ""}" data-tab="rank">Xếp Hạng</button>
         <button class="nav-btn ${S.tab === "settings" ? "active" : ""}" data-tab="settings">Cài Đặt</button>
@@ -1402,6 +1403,13 @@ function renderSettings() {
             </div>
             <button class="btn btn-cyan btn-sm" id="s-btn-bg3d">${(window.TucMenhBg3D ? window.TucMenhBg3D.isEnabled() : localStorage.getItem("tm_bg3d") !== "0") ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
           </div>
+          <div class="between mb-2" style="padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.58);border:1px solid #fff">
+            <div>
+              <strong>Arona 3D trên nền</strong>
+              <div class="muted" style="font-size:11.5px">Model Blue Archive Arona đứng trên đảo tinh cầu khi bật nền 3D.</div>
+            </div>
+            <button class="btn btn-cyan btn-sm" id="s-btn-arona3d">${(window.TucMenhBg3D && window.TucMenhBg3D.isAronaOn ? window.TucMenhBg3D.isAronaOn() : localStorage.getItem("tm_arona3d") !== "0") ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
+          </div>
           <p class="muted">Lưu ý: Nhập sai mật khẩu 3 lần ở màn hình đăng nhập sẽ kích hoạt khóa bảo mật bắt giải bài vi tích phân.</p>
           <div class="row mt-2">
             <button class="btn btn-ghost" id="btn-logout">Đăng xuất</button>
@@ -1420,6 +1428,15 @@ function bindSettings() {
     if (window.TucMenhBg3D) window.TucMenhBg3D.setEnabled(next);
     else localStorage.setItem("tm_bg3d", next ? "1" : "0");
     toast(next ? "Đã bật Map nền tinh cầu 3D!" : "Đã tắt nền 3D.");
+    render();
+  };
+  const ar3 = document.getElementById("s-btn-arona3d");
+  if (ar3) ar3.onclick = () => {
+    const cur = window.TucMenhBg3D && window.TucMenhBg3D.isAronaOn ? window.TucMenhBg3D.isAronaOn() : localStorage.getItem("tm_arona3d") !== "0";
+    const next = !cur;
+    if (window.TucMenhBg3D && window.TucMenhBg3D.setArona) window.TucMenhBg3D.setArona(next);
+    else localStorage.setItem("tm_arona3d", next ? "1" : "0");
+    toast(next ? "Đã bật Arona 3D trên nền." : "Đã tắt Arona 3D trên nền.");
     render();
   };
   document.getElementById("form-name").onsubmit = async (e) => {
@@ -1463,11 +1480,29 @@ function bindSettings() {
   };
 }
 
+function renderArena3D() {
+  return `
+    <div class="container container-wide">
+      <div class="panel arena3d-panel">
+        <div class="between" style="margin-bottom:8px">
+          <div>
+            <h3 style="margin:0;color:var(--gold)">Sân 3D Túc Mệnh</h3>
+            <p class="muted" style="margin:2px 0 0">Arona 3D • Xé tất (Silk &amp; Shade) • Xưởng chế súng &amp; trường bắn</p>
+          </div>
+          <span class="badge purple">Three.js • WebGL</span>
+        </div>
+        <div id="arena3d-host"></div>
+      </div>
+    </div>`;
+}
+
 function render() {
   if (!S.user) return renderAuth();
+  if (S.tab !== "3d" && window.TucMenhArena3D) window.TucMenhArena3D.unmount();
   let body = "";
   if (S.tab === "lobby") body = renderLobby();
   else if (S.tab === "duel") body = renderDuel();
+  else if (S.tab === "3d") body = renderArena3D();
   else if (S.tab === "deck") body = renderDeck();
   else if (S.tab === "rank") body = renderRank();
   else if (S.tab === "settings") body = renderSettings();
@@ -1475,6 +1510,11 @@ function render() {
   bindTopbar();
   if (S.tab === "lobby") bindLobby();
   else if (S.tab === "duel") bindDuel();
+  else if (S.tab === "3d") {
+    const host = document.getElementById("arena3d-host");
+    if (host && window.TucMenhArena3D) window.TucMenhArena3D.mount(host);
+    else if (host) host.innerHTML = '<p class="muted" style="padding:16px">Chưa tải được module 3D.</p>';
+  }
   else if (S.tab === "deck") bindDeck();
   else if (S.tab === "rank") {
     const b = document.getElementById("btn-ref-rank");
