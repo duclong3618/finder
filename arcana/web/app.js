@@ -129,6 +129,7 @@ function stopRealtime() {
   if (S.sse) { S.sse.close(); S.sse = null; }
   if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
   if (S.tickTimer) { clearInterval(S.tickTimer); S.tickTimer = null; }
+  if (S.visHandler) { document.removeEventListener("visibilitychange", S.visHandler); S.visHandler = null; }
   stopMic(false);
 }
 
@@ -269,24 +270,27 @@ function startCountdownTick() {
 async function startRoomRealtime(code) {
   stopRealtime();
   if (!S.token || !code) return;
+  // Luôn có vòng poll dự phòng, SSE chỉ là đường báo nhanh. Nhờ vậy kể cả khi SSE rớt
+  // (ticket dùng 1 lần, reconnect bị 401) hoặc phòng được cập nhật từ tiến trình/instance khác
+  // cùng DB, trạng thái mới (đối thủ vào phòng, lượt đi, rematch...) vẫn về trong ~2 giây.
+  const pull = () => {
+    if (!S.room || S.room.code !== code) return;
+    if (document.hidden) return;
+    refreshRoom(code);
+  };
+  S.pollTimer = setInterval(pull, 2000);
+  S.visHandler = () => { if (!document.hidden) pull(); };
+  document.addEventListener("visibilitychange", S.visHandler);
   try {
     const { ticket } = await api("/events/ticket", { method: "POST" });
     const es = new EventSource(`/api/events?ticket=${encodeURIComponent(ticket)}&room=${encodeURIComponent(code)}`);
     S.sse = es;
-    es.addEventListener("sync", () => refreshRoom(code));
+    es.addEventListener("sync", () => { if (S.room && S.room.code === code) refreshRoom(code); });
     es.onerror = () => {
+      // Ticket SSE chỉ dùng 1 lần nên EventSource không tự nối lại được; đóng lại và để poll lo.
       if (S.sse) { S.sse.close(); S.sse = null; }
-      if (!S.pollTimer) {
-        S.pollTimer = setInterval(() => {
-          if (S.room && S.room.code === code && S.tab === "duel") refreshRoom(code);
-        }, 2500);
-      }
     };
-  } catch {
-    S.pollTimer = setInterval(() => {
-      if (S.room && S.room.code === code && S.tab === "duel") refreshRoom(code);
-    }, 2500);
-  }
+  } catch { /* pollTimer đã chạy sẵn */ }
 }
 
 function showFlyingSticker(text) {
@@ -669,6 +673,8 @@ function bindTopbar() {
       if (t === "deck") await loadDecks();
       if (t === "lobby") await loadOpenRooms();
       render();
+      // Quay lại tab trận đang đấu: kéo ngay trạng thái mới nhất (đối thủ vừa vào/đi nước...).
+      if (t === "duel" && S.room) refreshRoom(S.room.code);
     };
   });
 }
