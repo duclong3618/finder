@@ -45,6 +45,8 @@
   /* ---------------- helpers ---------------- */
   const $ = (sel, root) => (root || document).querySelector(sel);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Đọc một thành phần của BufferAttribute / InterleavedBufferAttribute theo chỉ số đỉnh.
+  const attrComp = (a, i, k) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ? a.getZ(i) : a.getW(i));
   const fmt = (n) => Math.round(n).toLocaleString("vi-VN");
   const isMuted = () => localStorage.getItem("arcana_muted") === "1";
   const RUSTLE_GAIN = 2.4; // âm lượng tổng của tiếng sột soạt (đo trên mô phỏng WebAudio: đỉnh ~0,12–0,22, RMS ~0,02–0,04)
@@ -616,8 +618,9 @@
     const foot = new Uint8Array(n), sideOf = new Int8Array(n).fill(-1);
     for (let i = 0; i < n; i++) {
       let bk = 0;
-      for (let k = 1; k < 4; k++) if (sW.array[i * 4 + k] > sW.array[i * 4 + bk]) bk = k;
-      const bn = (bones[sIdx.array[i * 4 + bk]] && bones[sIdx.array[i * 4 + bk]].name) || "";
+      for (let k = 1; k < 4; k++) if (attrComp(sW, i, k) > attrComp(sW, i, bk)) bk = k;
+      const bi = attrComp(sIdx, i, bk);
+      const bn = (bones[bi] && bones[bi].name) || "";
       if (/ankle|toe|foot|toebase/i.test(bn)) {
         foot[i] = 1;
         sideOf[i] = touchBoneSide(bn) === 1 ? 1 : 0;
@@ -704,7 +707,7 @@
       T.targets.push(o);
     });
   }
-  function toggleShoes(force) {
+  function toggleShoes(force, instant) {
     const T = A.touch, S = T && T.shoes;
     if (!T || !S || S.mode === "none") return;
     const next = force === undefined ? !S.off : !!force;
@@ -736,10 +739,13 @@
           q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, sign * 0.8, sign * 1.3)),
         };
         sm.position.copy(p.from.p); sm.quaternion.copy(p.from.q);
+        if (instant) { sm.position.copy(p.to.p); sm.quaternion.copy(p.to.q); }
       });
-      S.anim = 1; S.animDir = 1; S.t = 0; S.dur = 0.5; S.landed = false;
-      sfx("drop");
-      T.leg.t = 0.44; T.leg.both = true; T.leg.side = 0;
+      if (!instant) {
+        S.anim = 1; S.animDir = 1; S.t = 0; S.dur = 0.5; S.landed = false;
+        sfx("drop");
+        T.leg.t = 0.44; T.leg.both = true; T.leg.side = 0;
+      } else S.anim = 0;
     } else {
       S.parts.forEach((p) => {
         p.footMesh.visible = false;
@@ -749,10 +755,13 @@
         p.from = { p: sm.position.clone(), q: sm.quaternion.clone() };
         p.to = { p: sm.userData.center.clone(), q: new THREE.Quaternion() };
         sm.position.copy(p.from.p); sm.quaternion.copy(p.from.q);
+        if (instant) { sm.visible = false; p.shoeMesh.visible = true; p.footMesh.visible = false; }
       });
-      S.anim = 1; S.animDir = -1; S.t = 0; S.dur = 0.36; S.landed = false;
-      sfx("rustle", { level: 0.35 });
-      T.leg.t = 0.4; T.leg.both = true; T.leg.side = 0;
+      if (!instant) {
+        S.anim = 1; S.animDir = -1; S.t = 0; S.dur = 0.36; S.landed = false;
+        sfx("rustle", { level: 0.35 });
+        T.leg.t = 0.4; T.leg.both = true; T.leg.side = 0;
+      } else S.anim = 0;
     }
     updateTouchHud();
   }
@@ -846,9 +855,9 @@
         for (let t = 0; t < 3; t++) {
           const vi = tri[t];
           for (let k = 0; k < 4; k++) {
-            const w = sW.array[vi * 4 + k];
+            const w = attrComp(sW, vi, k);
             if (w > 0.0001) {
-              const bi = sI.array[vi * 4 + k];
+              const bi = attrComp(sI, vi, k);
               totals.set(bi, (totals.get(bi) || 0) + w);
             }
           }
@@ -1110,8 +1119,8 @@
   // 7 kiểu tất: nhuộm (dye), ren (trim), độ dày (density), độ bóng (gloss),
   // độ co giãn (elastic: càng lớn càng khó rách), cỡ vết rách (tearScale), hoa văn (pattern), cổ tất (cuff).
   const STOCK_STYLES = [
-    { id: "sheer", name: "Đen mỏng", pattern: 0, cuff: 0, dye: 0x15131d, trim: 0x9fb6ff, density: 0.44, gloss: 0.6, elastic: 0.72, tearScale: 1.15, tint: "#221f2b" },
-    { id: "opaque", name: "Đen dày", pattern: 0, cuff: 0, dye: 0x0e0d13, trim: 0x8d86b8, density: 0.9, gloss: 0.3, elastic: 1.05, tearScale: 0.9, tint: "#14131a" },
+    { id: "sheer", name: "Đen mỏng", pattern: 0, cuff: 0, dye: 0x09080f, trim: 0x9fb6ff, density: 0.56, gloss: 0.75, elastic: 0.72, tearScale: 1.15, tint: "#221f2b" },
+    { id: "opaque", name: "Đen dày", pattern: 0, cuff: 0, dye: 0x07070c, trim: 0x8d86b8, density: 0.94, gloss: 0.35, elastic: 1.05, tearScale: 0.9, tint: "#14131a" },
     { id: "net", name: "Lưới cá", pattern: 1, cuff: 0, dye: 0x12121b, trim: 0xd6c8ff, density: 0.85, gloss: 0.45, elastic: 1.0, tearScale: 0.9, net: true, tint: "#14141c" },
     { id: "lace", name: "Trắng ren", pattern: 0, cuff: 1, dye: 0xeeeef6, trim: 0xffffff, density: 0.84, gloss: 0.35, elastic: 0.95, tearScale: 0.95, tint: "#f4f2fa" },
     { id: "stripe", name: "Sọc đôi", pattern: 2, cuff: 0, dye: 0x14131c, trim: 0xf4f2ff, density: 0.55, gloss: 0.5, elastic: 0.8, tearScale: 1.05, tint: "#1c1a26" },
@@ -1120,6 +1129,8 @@
   ];
   function curStockStyle() { return STOCK_STYLES[A.stock.style] || STOCK_STYLES[0]; }
   const STOCK_VERT = `
+    #include <common>
+    #include <skinning_pars_vertex>
     uniform float uPinchU;
     uniform float uPinchV;
     uniform float uPinchAmt;
@@ -1129,8 +1140,14 @@
     varying vec3 vViewPos;
     void main(){
       vUv = uv;
-      vec3 p = position;
-      vec3 n = normalize(normal);
+      // Biến dạng theo xương chân (SkinnedMesh): tất bám đúng tư thế đang đứng, không lệch khỏi da.
+      vec3 transformed = vec3( position );
+      vec3 objectNormal = vec3( normal );
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec3 p = transformed;
+      vec3 n = normalize(objectNormal);
       // Kéo giãn theo toạ độ uv của tất: dphi vòng quanh chân, dy dọc theo chân.
       float dphi = vUv.x - uPinchU;
       dphi -= floor(dphi + 0.5);
@@ -1172,17 +1189,17 @@
       float diff = 0.40 + 0.60 * ndl;
       float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 1.5);
       float rimF = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.4);
-      float spec = pow(clamp(dot(reflect(-l, n), v), 0.0, 1.0), 22.0);
+      float spec = pow(clamp(dot(reflect(-l, n), v), 0.0, 1.0), 18.0);
       // sợi dệt dọc + ngang + hạt vải li ti
       float rib = 0.5 + 0.5 * sin(vUv.x * 6.2831 * 110.0);
       float ribV = 0.5 + 0.5 * sin(vUv.y * H * 6.2831 * 2.6);
       float grain = 0.94 + 0.06 * sin(vUv.x * 610.0 + sin(vUv.y * 780.0) * 2.0);
       // tất lụa thật: nhìn thẳng thì mỏng (thấy da), nhìn nghiêng thì đậm dần; đùi đậm hơn cổ chân
-      float thick = mix(0.80, 1.08, smoothstep(0.06, 0.72, vUv.y));
-      float alpha = clamp(uDensity * thick + (1.0 - uDensity) * 0.58 * fres, 0.05, 1.0);
+      float thick = mix(0.84, 1.14, smoothstep(0.04, 0.78, vUv.y));
+      float alpha = clamp(uDensity * thick + (1.0 - uDensity) * 0.6 * fres, 0.08, 1.0);
       vec3 fabric = uDye * diff * mix(0.86, 1.04, rib * 0.7 + ribV * 0.3) * grain;
       vec3 sheenCol = mix(vec3(1.0), uTrim, 0.3);
-      fabric += sheenCol * (rimF * 0.22 + spec * (0.25 + 0.55 * uGloss));
+      fabric += sheenCol * (rimF * 0.16 + spec * (0.35 + 0.75 * uGloss));
       float openAmt = 0.0;
       // hoa văn theo kiểu tất
       if (uPattern > 0.5 && uPattern < 1.5) {
@@ -1211,13 +1228,18 @@
       }
       // cổ tất: viền chun hoặc ren (răng cưa) ở mép trên
       float cy = top - vUv.y;
-      // Dải chun ôm sát đùi: đậm hơn, có gân chun ngang và đường may mảnh ngay dưới mép.
-      float thighBand = 1.0 - smoothstep(0.022, 0.040, cy);
-      float bandRib = 0.5 + 0.5 * sin(cy * 540.0);
-      float seam = smoothstep(0.036, 0.040, cy) * (1.0 - smoothstep(0.040, 0.046, cy));
-      fabric *= 1.0 - 0.22 * thighBand * (0.7 + 0.3 * bandRib) - 0.18 * seam;
-      fabric += sheenCol * thighBand * 0.06 * (0.5 + 0.5 * bandRib);
-      alpha = mix(alpha, min(1.0, alpha + 0.42), thighBand);
+      // Dải chun ôm sát đùi kiểu tất cao thật: dày hơn, gân dệt dọc + ngang và đường may mảnh dưới mép.
+      float bandW = 0.075;
+      float thighBand = 1.0 - smoothstep(bandW - 0.014, bandW, cy);
+      float bandEdge = smoothstep(bandW - 0.008, bandW, cy) * (1.0 - smoothstep(bandW, bandW + 0.007, cy));
+      float bandRib = 0.5 + 0.5 * sin(cy * 230.0);
+      float bandKnit = 0.5 + 0.5 * sin(vUv.x * 6.2831 * 120.0);
+      float bandShade = 0.72 + 0.34 * bandRib * (0.55 + 0.45 * bandKnit);
+      fabric = mix(fabric, uDye * bandShade * mix(0.78, 1.12, diff), thighBand);
+      fabric += sheenCol * thighBand * (0.04 + 0.07 * bandRib) * (0.35 + 0.65 * diff);
+      fabric *= 1.0 - 0.3 * bandEdge;
+      alpha = mix(alpha, clamp(alpha + 0.55, 0.84, 1.0), thighBand);
+      alpha = mix(alpha, 1.0, bandEdge * 0.7);
       if (uCuff > 0.5) {
         float sc = abs(fract(vUv.x * 14.0) - 0.5) * 2.0;
         float edge = 0.034 + 0.02 * (1.0 - sc);
@@ -1285,71 +1307,103 @@
     const sIdx = geo.attributes.skinIndex, sW = geo.attributes.skinWeight;
     const bones = body.skeleton.bones;
     const mw = body.matrixWorld.clone();
-    const nm = new THREE.Matrix3().getNormalMatrix(mw);
+    const invMw = mw.clone().invert();
     const boneName = (bi) => (bones[bi] && bones[bi].name) || "";
     const findBone = (re) => bones.find((b) => re.test(b.name || ""));
-    const hipL = findBone(/^left[ _]leg_|^j_bip_l_upperleg/i), ankleL = findBone(/^left[ _]ankle_|^j_bip_l_foot/i);
-    const hipR = findBone(/^right[ _]leg_|^j_bip_r_upperleg/i), ankleR = findBone(/^right[ _]ankle_|^j_bip_r_foot/i);
+    const hipL = findBone(/^left[ _]leg_|^j_bip_l_upperleg/i), ankleL = findBone(/^left[ _]ankle_|^j_bip_l_foot/i), kneeL = findBone(/^left[ _]knee_|^j_bip_l_lowerleg/i);
+    const hipR = findBone(/^right[ _]leg_|^j_bip_r_upperleg/i), ankleR = findBone(/^right[ _]ankle_|^j_bip_r_foot/i), kneeR = findBone(/^right[ _]knee_|^j_bip_r_lowerleg/i);
     if (!hipL || !ankleL || !hipR || !ankleR) return null;
     const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
     const hips = [wp(hipL), wp(hipR)], ankles = [wp(ankleL), wp(ankleR)];
+    const knees = [kneeL ? wp(kneeL) : null, kneeR ? wp(kneeR) : null];
     // Chỉ lấy vải từ đùi xuống hết mắt cá, KHÔNG lấy bàn chân / ngón chân: nếu lấy cả bàn chân
     // thì tất sẽ trùm lên giầy và che mất giầy.
     const isLegBone = /^(left|right)[ _](leg|knee)_|^[lr]_(thigh|calf)_twist|^j_bip_[lr]_(upperleg|lowerleg)$/i;
     const vCount = pos.count;
-    const P = new Array(vCount), N = new Array(vCount), LP = new Array(vCount), LN = new Array(vCount), legOf = new Int8Array(vCount).fill(-1);
-    const v = new THREE.Vector3(), n = new THREE.Vector3();
+    const P = new Array(vCount), LP = new Array(vCount), LN = new Array(vCount), legOf = new Int8Array(vCount).fill(-1);
+    const v = new THREE.Vector3();
     for (let i = 0; i < vCount; i++) {
       LP[i] = new THREE.Vector3().fromBufferAttribute(pos, i);
       LN[i] = new THREE.Vector3().fromBufferAttribute(nrm, i).normalize();
-      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
-      n.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
-      P[i] = v.clone(); N[i] = n.clone();
+      P[i] = LP[i].clone().applyMatrix4(mw);
       let bk = 0;
-      for (let k = 1; k < 4; k++) if (sW.array[i * 4 + k] > sW.array[i * 4 + bk]) bk = k;
-      const bi = sIdx.array[i * 4 + bk];
-      const bn = boneName(bi);
+      for (let k = 1; k < 4; k++) if (attrComp(sW, i, k) > attrComp(sW, i, bk)) bk = k;
+      const bn = boneName(attrComp(sIdx, i, bk));
       if (isLegBone.test(bn)) legOf[i] = /^(left[ _]|l_|j_bip_l_)/i.test(bn) ? 0 : 1;
     }
     const out = [];
     for (let leg = 0; leg < 2; leg++) {
-      let yMin = 1e9, yMax = -1e9;
-      for (let i = 0; i < vCount; i++) if (legOf[i] === leg) { yMin = Math.min(yMin, P[i].y); yMax = Math.max(yMax, P[i].y); }
-      if (yMax < yMin) { out.push(null); continue; }
-      const hip = hips[leg], ankle = ankles[leg];
-      const uvOf = (i) => {
-        const p = P[i];
-        const t = clamp((p.y - ankle.y) / Math.max(1e-4, hip.y - ankle.y), 0, 1);
+      let yMin = 1e9, yMaxAll = -1e9;
+      for (let i = 0; i < vCount; i++) if (legOf[i] === leg) { yMin = Math.min(yMin, P[i].y); yMaxAll = Math.max(yMaxAll, P[i].y); }
+      if (yMaxAll < yMin) { out.push(null); continue; }
+      const hip = hips[leg], ankle = ankles[leg], knee = knees[leg];
+      // Đỉnh tất nằm giữa đùi (dưới gấu váy) để lộ dải chun ôm đùi như tất cao thật.
+      const cutY = knee ? clamp(knee.y + (hip.y - knee.y) * 0.34, yMin + 0.1, yMaxAll) : yMaxAll;
+      const yMax = cutY;
+      const sy = Math.abs(mw.elements[5]) > 1e-6 ? mw.elements[5] : 1;
+      const localCutY = (cutY - mw.elements[13]) / sy;
+      const axisA = ankle.clone().applyMatrix4(invMw), axisB = hip.clone().applyMatrix4(invMw);
+      const bandH = 0.03; // bề rộng dải chun (đơn vị lưới gốc)
+      const uvOf = (px, py, pz) => {
+        const t = clamp((py - ankle.y) / Math.max(1e-4, hip.y - ankle.y), 0, 1);
         const cx = ankle.x + (hip.x - ankle.x) * t, cz = ankle.z + (hip.z - ankle.z) * t;
-        let u = Math.atan2(p.x - cx, p.z - cz) / (Math.PI * 2) + 0.5;
+        let u = Math.atan2(px - cx, pz - cz) / (Math.PI * 2) + 0.5;
         u = ((u % 1) + 1) % 1;
-        return [u, clamp((p.y - yMin) / Math.max(1e-4, yMax - yMin), 0, 1)];
+        return [u, clamp((py - yMin) / Math.max(1e-4, yMax - yMin), 0, 1)];
       };
       const positions = [], normals = [], uvs = [], skinI = [], skinW = [];
       const idx = geo.index;
-      const triCount = idx ? idx.count / 3 : vCount / 3;
+      const triCount = idx ? idx.count / 3 : Math.floor(vCount / 3);
       const gi = (k) => (idx ? idx.getX(k) : k);
       for (let t = 0; t < triCount; t++) {
         const a = gi(t * 3), b = gi(t * 3 + 1), c = gi(t * 3 + 2);
         const nLeg = (legOf[a] === leg ? 1 : 0) + (legOf[b] === leg ? 1 : 0) + (legOf[c] === leg ? 1 : 0);
         if (nLeg < 2) continue;
         const tri = [a, b, c];
-        const tuv = tri.map(uvOf);
-        const us = tuv.map((x) => x[0]);
-        if (Math.max(...us) - Math.min(...us) > 0.5) {
-          for (let k = 0; k < 3; k++) if (tuv[k][0] < 0.5) tuv[k][0] += 1;
-        }
+        const d = [P[a].y - cutY, P[b].y - cutY, P[c].y - cutY];
+        if (d[0] > 0 && d[1] > 0 && d[2] > 0) continue;
+        // Cắt tam giác theo mặt phẳng ngang y = cutY: đỉnh tất phẳng, ôm đúng chu vi đùi (không loe).
+        const poly = [];
         for (let k = 0; k < 3; k++) {
-          const i = tri[k];
-          // Toạ độ trong không gian gốc của lưới thân + trọng số xương: tất biến dạng cùng xương chân
-          // (SkinnedMesh) nên không bị hở / cắt nham nhở khi chân cử động.
-          // Ôm sát chân; dải chun trên đùi siết nhẹ vào da (offset nhỏ hơn) để tất trông ôm như thật.
-          const topT = clamp((P[i].y - (yMax - 0.065)) / 0.045, 0, 1);
-          const off = 0.0024 - 0.0015 * topT;
-          positions.push(LP[i].x + LN[i].x * off, LP[i].y + LN[i].y * off, LP[i].z + LN[i].z * off);
-          normals.push(LN[i].x, LN[i].y, LN[i].z);
-          uvs.push(tuv[k][0], tuv[k][1]);
-          for (let q = 0; q < 4; q++) { skinI.push(sIdx.array[i * 4 + q]); skinW.push(sW.array[i * 4 + q]); }
+          const i0 = tri[k], i1 = tri[(k + 1) % 3];
+          const d0 = d[k], d1 = d[(k + 1) % 3];
+          const in0 = d0 <= 0, in1 = d1 <= 0;
+          if (in0) poly.push({ i: i0, lx: LP[i0].x, ly: LP[i0].y, lz: LP[i0].z, py: P[i0].y });
+          if (in0 !== in1) {
+            const tt = d0 / (d0 - d1);
+            const iIn = in0 ? i0 : i1;
+            poly.push({
+              i: iIn,
+              lx: LP[i0].x + (LP[i1].x - LP[i0].x) * tt,
+              ly: LP[i0].y + (LP[i1].y - LP[i0].y) * tt,
+              lz: LP[i0].z + (LP[i1].z - LP[i0].z) * tt,
+              py: P[i0].y + (P[i1].y - P[i0].y) * tt,
+            });
+          }
+        }
+        if (poly.length < 3) continue;
+        // Nới ra theo pháp tuyến gốc của da: luôn nằm ngoài da, ôm sát, không xuyên qua, không loe.
+        const fv = poly.map((p) => {
+          const ln = LN[p.i];
+          const bandT = clamp(1 - (localCutY - p.ly) / bandH, 0, 1);
+          const off = 0.0045 - 0.0015 * bandT;
+          const lx = p.lx + ln.x * off, ly = p.ly + ln.y * off, lz = p.lz + ln.z * off;
+          const w2 = new THREE.Vector3(lx, ly, lz).applyMatrix4(mw);
+          return { i: p.i, lx, ly, lz, uv: uvOf(w2.x, p.py, w2.z) };
+        });
+        const us = fv.map((p) => p.uv[0]);
+        if (Math.max(...us) - Math.min(...us) > 0.5) {
+          for (let k = 0; k < fv.length; k++) if (fv[k].uv[0] < 0.5) fv[k].uv[0] += 1;
+        }
+        for (let k = 1; k + 1 < fv.length; k++) {
+          for (const p of [fv[0], fv[k], fv[k + 1]]) {
+            const i = p.i;
+            // Trọng số xương giữ nguyên để tất biến dạng cùng xương chân (SkinnedMesh).
+            positions.push(p.lx, p.ly, p.lz);
+            normals.push(LN[i].x, LN[i].y, LN[i].z);
+            uvs.push(p.uv[0], p.uv[1]);
+            for (let q = 0; q < 4; q++) { skinI.push(attrComp(sIdx, i, q)); skinW.push(attrComp(sW, i, q)); }
+          }
         }
       }
       if (!positions.length) { out.push(null); continue; }
@@ -1389,6 +1443,7 @@
       transparent: true,
       depthWrite: false,
       side: THREE.FrontSide,
+      skinning: true,
     });
   }
   function buildAronaStockings(root, parent) {
@@ -2375,6 +2430,8 @@
   /* ---------------- mode switching ---------------- */
   function setMode(mode) {
     A.mode = mode;
+    // Rời tab Tương tác thì mang giầy lại ngay để các chế độ khác không có giầy nằm dưới sàn.
+    if (mode !== "touch" && A.touch && A.touch.shoes && A.touch.shoes.off) toggleShoes(false, true);
     document.querySelectorAll(".a3d-tabs [data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
     const root = $(".a3d");
     if (!root) return;
