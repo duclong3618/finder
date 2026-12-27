@@ -323,7 +323,7 @@
     if (/halo/i.test(nm)) return m;
     const hair = /hair/i.test(nm);
     const face = /face|eye|brow/i.test(nm);
-    return new THREE.ShaderMaterial({
+    const sm = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: m.map },
         uRim: { value: hair ? 0.36 : face ? 0.05 : 0.2 },
@@ -397,6 +397,8 @@
     if (!A.arona) return;
     const b = A.arona.bones;
     const rig = A.arona.root;
+    // Đặt lại mọi xương về tư thế gốc mỗi khung để bộ phận thở và tương tác chạm không cộng dồn.
+    b.rest.forEach((rest, bone) => { bone.quaternion.copy(rest.q); bone.position.copy(rest.p); });
     const apply = (bone, dx, dy, dz) => {
       const rest = b.rest.get(bone);
       if (!rest) return;
@@ -526,22 +528,36 @@
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   }
-  /* Bàn chân da tạo từ lưới giầy: thu nhỏ vào trong theo pháp tuyến (cùng xương bàn chân/ngón). */
+  /* Bàn chân da tạo từ lưới giầy: thu gọn và vuốt mượt về trục bàn chân (bỏ dáng giầy thô). */
   function makeFootGeometry(shoeGeo) {
     const pos = shoeGeo.attributes.position, nrm = shoeGeo.attributes.normal;
     const n = pos.count;
-    let yMin = 1e9, yMax = -1e9;
-    for (let i = 0; i < n; i++) { const y = pos.getY(i); if (y < yMin) yMin = y; if (y > yMax) yMax = y; }
+    let yMin = 1e9, yMax = -1e9, bx = 0, bz = 0;
+    for (let i = 0; i < n; i++) { const y = pos.getY(i); if (y < yMin) yMin = y; if (y > yMax) yMax = y; bx += pos.getX(i); bz += pos.getZ(i); }
+    bx /= n; bz /= n;
     const span = Math.max(0.001, yMax - yMin);
-    const v = new THREE.Vector3(), nn = new THREE.Vector3();
+    // Tâm trục ở mu bàn chân (dưới) và cổ chân (trên).
+    const lowY = yMin + span * 0.45, highY = yMax - span * 0.25;
+    let lx = 0, lz = 0, lc = 0, hx = 0, hz = 0, hc = 0;
+    for (let i = 0; i < n; i++) {
+      const y = pos.getY(i), x = pos.getX(i), z = pos.getZ(i);
+      if (y <= lowY) { lx += x; lz += z; lc++; }
+      if (y >= highY) { hx += x; hz += z; hc++; }
+    }
+    lx = lc ? lx / lc : bx; lz = lc ? lz / lc : bz;
+    hx = hc ? hx / hc : bx; hz = hc ? hz / hc : bz;
     const outP = new Float32Array(n * 3), outN = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(pos, i); nn.fromBufferAttribute(nrm, i);
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const t = clamp((y - yMin) / span, 0, 1);
+      const e = t * t * (3 - 2 * t);
+      const ax = lx + (hx - lx) * e, az = lz + (hz - lz) * e;
+      const sx = 0.76 - 0.2 * t, sz = 0.93 - 0.16 * t;
+      outP[i * 3] = ax + (x - ax) * sx;
+      outP[i * 3 + 1] = yMin + (y - yMin) * 0.86;
+      outP[i * 3 + 2] = az + (z - az) * sz;
+      const nn = new THREE.Vector3().fromBufferAttribute(nrm, i);
       const nl = nn.length() || 1;
-      const up = clamp((pos.getY(i) - (yMax - span * 0.45)) / (span * 0.45), 0, 1);
-      const shrink = 0.010 + 0.008 * up;
-      v.addScaledVector(nn, -shrink / nl);
-      outP[i * 3] = v.x; outP[i * 3 + 1] = v.y; outP[i * 3 + 2] = v.z;
       outN[i * 3] = nn.x / nl; outN[i * 3 + 1] = nn.y / nl; outN[i * 3 + 2] = nn.z / nl;
     }
     const g = new THREE.BufferGeometry();
@@ -621,7 +637,7 @@
     if (shoeTris[0].length + shoeTris[1].length < 30) return;
     const shoeMat = body.material;
     body.geometry = extractSubGeometry(geo, bodyTris);
-    const skinTex = new THREE.DataTexture(new Uint8Array([253, 225, 221, 255]), 1, 1, THREE.RGBAFormat);
+    const skinTex = new THREE.DataTexture(new Uint8Array([250, 220, 212, 255]), 1, 1, THREE.RGBAFormat);
     skinTex.needsUpdate = true;
     const skinMat = stylizeMaterial({ map: skinTex, name: "Arona_Skin", skinning: true, transparent: false, alphaTest: 0 }, "Arona_Foot");
     if (skinMat && skinMat.uniforms) {
@@ -1040,8 +1056,8 @@
     const lg = pulseCurve(T.leg.t, T.leg.both ? 0.44 : 0.6);
     [0, 1].forEach((s) => {
       let kx = 0, lx = 0;
-      if (lg > 0 && (T.leg.both || s === (T.leg.side === 1 ? 1 : 0))) { kx -= 0.34 * lg; lx -= 0.16 * lg; }
-      if (T.active && T.active.vung === "chan" && s === (T.active.side === 1 ? 1 : 0)) { lx -= 0.2 * P.x; kx -= 0.24 * P.x; }
+      if (lg > 0 && (T.leg.both || s === (T.leg.side === 1 ? 1 : 0))) { kx -= 0.26 * lg; lx -= 0.1 * lg; }
+      if (T.active && T.active.vung === "chan" && s === (T.active.side === 1 ? 1 : 0)) { lx -= 0.16 * P.x; kx -= 0.2 * P.x; }
       if (B.leg[s]) add(B.leg[s], lx, 0, 0);
       if (B.knee[s]) add(B.knee[s], kx, 0, 0);
     });
@@ -1094,7 +1110,7 @@
   // 7 kiểu tất: nhuộm (dye), ren (trim), độ dày (density), độ bóng (gloss),
   // độ co giãn (elastic: càng lớn càng khó rách), cỡ vết rách (tearScale), hoa văn (pattern), cổ tất (cuff).
   const STOCK_STYLES = [
-    { id: "sheer", name: "Đen mỏng", pattern: 0, cuff: 0, dye: 0x15131d, trim: 0x9fb6ff, density: 0.36, gloss: 0.55, elastic: 0.72, tearScale: 1.15, tint: "#221f2b" },
+    { id: "sheer", name: "Đen mỏng", pattern: 0, cuff: 0, dye: 0x15131d, trim: 0x9fb6ff, density: 0.44, gloss: 0.6, elastic: 0.72, tearScale: 1.15, tint: "#221f2b" },
     { id: "opaque", name: "Đen dày", pattern: 0, cuff: 0, dye: 0x0e0d13, trim: 0x8d86b8, density: 0.9, gloss: 0.3, elastic: 1.05, tearScale: 0.9, tint: "#14131a" },
     { id: "net", name: "Lưới cá", pattern: 1, cuff: 0, dye: 0x12121b, trim: 0xd6c8ff, density: 0.85, gloss: 0.45, elastic: 1.0, tearScale: 0.9, net: true, tint: "#14141c" },
     { id: "lace", name: "Trắng ren", pattern: 0, cuff: 1, dye: 0xeeeef6, trim: 0xffffff, density: 0.84, gloss: 0.35, elastic: 0.95, tearScale: 0.95, tint: "#f4f2fa" },
@@ -3103,5 +3119,5 @@
     A.touch = null;
     A.stars = null; A.orbit.drag = false;
   }
-  window.TucMenhArena3D = { mount, unmount, setMode: (m) => { if (A.renderer) setMode(m); } };
+  window.TucMenhArena3D = { mount, unmount, setMode: (m) => { if (A.renderer) setMode(m); }, debug: () => A };
 })();
