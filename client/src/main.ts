@@ -760,6 +760,13 @@ helpOverlay.addEventListener('click', (e) => {
   if (e.target === helpOverlay) helpOverlay.classList.add('hidden');
 });
 
+const helpCat = $('help-cat');
+helpCat.addEventListener('click', () => {
+  helpCat.classList.remove('meo');
+  void helpCat.offsetWidth;
+  helpCat.classList.add('meo');
+});
+
 const fsBtn = buttonEl('btn-fullscreen');
 if (typeof document.documentElement.requestFullscreen !== 'function') {
   fsBtn.style.display = 'none';
