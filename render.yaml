@@ -1,4 +1,4 @@
-# Tên riêng cho game Sân Đấu 4 Nút, không dùng chung với dịch vụ "arcana-duel" cũ.
+# Tên riêng cho game Combat Master, không dùng chung với dịch vụ "arcana-duel" cũ.
 services:
   - type: web
     name: san-dau-4-nut

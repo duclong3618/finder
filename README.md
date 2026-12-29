@@ -1,4 +1,4 @@
-# Sân Đấu 4 Nút
+# Combat Master
 
 Game 2D pixel nhìn từ trên xuống, chơi trên trình duyệt điện thoại và máy tính. Người chơi vẽ vũ khí bằng ngón tay, chọn loại vũ khí và đấu với nhau.
 

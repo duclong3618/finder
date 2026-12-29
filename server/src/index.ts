@@ -70,4 +70,4 @@ const gameServer = new Server({
 gameServer.define('duel', DuelRoom);
 
 await gameServer.listen(port, host);
-console.log(`Sân Đấu 4 Nút đang chạy tại http://localhost:${port}`);
+console.log(`Combat Master đang chạy tại http://localhost:${port}`);
