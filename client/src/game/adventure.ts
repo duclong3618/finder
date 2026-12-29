@@ -1,4 +1,4 @@
-// Chế độ "Đánh quái": 3 chức nghiệp, 6 vũ khí, quái theo đợt, bản đồ Đảo Dung Nham (offline).
+// Chế độ "Đánh quái": 4 chức nghiệp, 15 vũ khí, quái theo đợt, bản đồ Đảo Dung Nham (offline).
 import Phaser from 'phaser';
 import { makePixelTexture } from './pixelArt';
 import {
@@ -56,6 +56,8 @@ const WEAPONS: { cls: ClassId; name: string; dmg: number; cd: number; reach: num
     shape: ['...ww...', '..wwww..', '.wwwwww.', '.wwwwww.', '..wwww..', '...ww...', '..kkkk..', '.kkkkkk.'] },
   { cls: 'mage', name: 'Đũa phép', dmg: 0.7, cd: 0.65, reach: 0.9, blade: '#ff8fd8',
     shape: ['......w.', '.....www', '......w.', '....k...', '...k....', '..k.....', '.k......', 'k.......'] },
+  { cls: 'mage', name: 'Trượng phép', dmg: 1.08, cd: 1.05, reach: 1.15, blade: '#d79cff',
+    shape: ['...ww...', '..wwww..', '.wwwwww.', '..wkkw..', '...kk...', '...kk...', '..kkkk..', '..kkkk..'] },
   { cls: 'rogue', name: 'Song đao', dmg: 1, cd: 0.9, reach: 1, blade: '#c9d6ff' },
   { cls: 'rogue', name: 'Liềm xích', dmg: 1.25, cd: 1.3, reach: 1.3, blade: '#9aa5b1',
     shape: ['..wwww..', '.ww..ww.', '.....kw.', '....k...', '...k....', '..k.....', '.k......', 'k.......'] },

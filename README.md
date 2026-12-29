@@ -40,7 +40,7 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
     - **Thuốc (C)** — 40 xu, hồi 5 giây, mang tối đa **2**/trận: hồi ngay 25% máu tối đa.
     - Đạo cụ không mang theo vẫn nằm trong túi; sau trận chỉ trừ đúng số đã dùng.
 - **Chơi thử offline:** hình nộm 320 máu, đủ 4 chiêu của loại đang chọn, chiêu tự nhắm vào địch gần nhất trong tầm (Cung thủ nhắm xa hơn).
-- **Đánh quái (offline, nút ở sảnh):** chọn 1 trong 4 chức nghiệp (Kiếm sĩ, Cung thủ, Pháp sư, Sát thủ) và 14 vũ khí; sống qua các đợt quái trên bản đồ Đảo Dung Nham, gặp trùm mỗi 3 đợt. Đứng lên hố lửa sẽ mất máu.
+- **Đánh quái (offline, nút ở sảnh):** chọn 1 trong 4 chức nghiệp (Kiếm sĩ, Cung thủ, Pháp sư, Sát thủ) và 15 vũ khí, gồm Trượng phép cho Pháp sư; sống qua các đợt quái trên bản đồ Đảo Dung Nham, gặp trùm mỗi 3 đợt. Đứng lên hố lửa sẽ mất máu.
 - **Bảng xếp hạng (nút ở sảnh):** lưu top 10 trận Đánh quái tốt nhất trên máy (`sd4n_rank_v1`): tên, nghề, vũ khí, đợt, số quái hạ, ngày.
 - **Giao diện điện thoại:** menu chơi được ở cả chiều dọc (chỉ nhắc xoay ngang khi vào trận), khu vực chạm lớn, ô nhập chữ 16px, sảnh/cửa hàng/phòng chờ/vẽ vũ khí xếp gọn theo bề ngang; có bảng **? Cách chơi**, nút **Chép mã** phòng và nút toàn màn hình.
 - **Phòng online 1v1 (Colyseus):**
