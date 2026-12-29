@@ -1,16 +1,20 @@
-FROM python:3.11-slim
-
+FROM node:22-alpine AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json vite.config.ts ./
+COPY shared ./shared
+COPY client ./client
+COPY server/src ./server/src
+COPY scripts ./scripts
+RUN npm run build
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY arcana ./arcana
-COPY tests ./tests
-
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server/dist ./server/dist
 EXPOSE 8000
-
-CMD ["uvicorn", "arcana.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["node", "server/dist/index.mjs"]

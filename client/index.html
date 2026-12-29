@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#100c1f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Sân Đấu 4 Nút</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="rotate-hint">
+      <div>↻<br />Xoay ngang máy để vào trận</div>
+    </div>
+
+    <div id="app">
+      <!-- Sảnh chính -->
+      <section id="screen-lobby" class="screen active">
+        <div class="lobby">
+          <header class="lobby-head">
+            <h1 class="title">SÂN ĐẤU <span>4 NÚT</span></h1>
+            <button id="btn-help" class="btn small ghost" title="Cách chơi">? Cách chơi</button>
+          </header>
+          <p class="subtitle">Vẽ vũ khí · 4 nút điều khiển · 7 loại vũ khí · chiêu cuối · 1v1</p>
+          <div class="profile-bar" id="profile-bar"></div>
+          <div class="kind-picker" id="kind-picker"></div>
+          <div class="panel-box kind-detail" id="kind-detail"></div>
+          <div class="lobby-actions">
+            <button id="btn-online" class="btn primary big">🌐 Đấu online 1v1</button>
+            <button id="btn-start" class="btn big">⚔ Chơi thử offline</button>
+            <button id="btn-shop" class="btn big">🛒 Cửa hàng</button>
+          </div>
+          <p class="foot-note">
+            Online: tạo phòng, gửi mã / link / mã QR cho bạn bè. Offline: tập với hình nộm.<br />
+            Điện thoại: chạm nửa trái để đi, nút chiêu và đạo cụ ở nửa phải. Máy tính: WASD + J K L U,
+            đạo cụ Z X C.
+          </p>
+        </div>
+      </section>
+
+      <!-- Cửa hàng & cấp độ -->
+      <section id="screen-shop" class="screen">
+        <div class="shop-wrap">
+          <header class="online-head">
+            <button id="btn-shop-back" class="btn small">‹ Về sảnh</button>
+            <h2>Cửa hàng &amp; Cấp độ</h2>
+            <span class="head-spacer"></span>
+          </header>
+          <div class="panel-box shop-profile" id="shop-profile"></div>
+          <div class="shop-grid" id="shop-grid"></div>
+          <p class="hint center">
+            Thắng online: +50 XP, +35 xu · Thua online: +18 XP, +12 xu · Hòa: +30 XP, +22 xu ·
+            Hạ hình nộm offline: +22 XP, +10 xu. Mỗi cấp: +2% máu, +1% sát thương (Lv.1→10 cần 1800 XP).
+          </p>
+        </div>
+      </section>
+
+      <!-- Vào / tạo phòng online -->
+      <section id="screen-online" class="screen">
+        <div class="online-wrap">
+          <header class="online-head">
+            <button id="btn-online-back" class="btn small">‹ Về sảnh</button>
+            <h2>Đấu online 1v1</h2>
+            <span class="head-spacer"></span>
+          </header>
+          <div class="online-grid">
+            <div class="panel-box">
+              <h3>Tên hiển thị</h3>
+              <input
+                id="inp-name"
+                class="input"
+                maxlength="16"
+                placeholder="Tên của bạn"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <h3>Tạo phòng mới</h3>
+              <p class="hint">Bạn là chủ phòng. Nhận mã phòng, link mời và mã QR để gửi bạn bè.</p>
+              <button id="btn-create-room" class="btn primary big">Tạo phòng</button>
+            </div>
+            <div class="panel-box">
+              <h3>Vào phòng bằng mã</h3>
+              <div class="join-row">
+                <input
+                  id="inp-code"
+                  class="input code-input"
+                  maxlength="5"
+                  placeholder="ABCDE"
+                  autocapitalize="characters"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button id="btn-join-room" class="btn primary">Vào phòng</button>
+              </div>
+              <p class="hint">
+                Nhập mã 5 ký tự bạn bè gửi, hoặc quét mã QR / bấm link mời để vào tự động.
+              </p>
+            </div>
+          </div>
+          <p id="online-error" class="online-error"></p>
+        </div>
+      </section>
+
+      <!-- Sảnh chờ phòng -->
+      <section id="screen-room" class="screen">
+        <div class="room-wrap">
+          <header class="room-head">
+            <button id="btn-room-back" class="btn small">‹ Rời phòng</button>
+            <h2>Sảnh chờ</h2>
+            <button id="btn-room-copy" class="btn small">Chép link mời</button>
+          </header>
+          <div class="room-main">
+            <div class="panel-box invite-box">
+              <div class="invite-row">
+                <div class="invite-info">
+                  <p class="label">Mã phòng</p>
+                  <div class="room-code-row">
+                    <div id="room-code" class="room-code">-----</div>
+                    <button id="btn-copy-code" class="btn small">Chép mã</button>
+                  </div>
+                  <p class="hint">Bạn bè nhập mã, quét QR hoặc mở link mời để vào phòng.</p>
+                </div>
+                <canvas id="room-qr" width="160" height="160" class="room-qr"></canvas>
+              </div>
+              <input id="room-link" class="input link-input" readonly />
+            </div>
+            <div class="room-players" id="room-players"></div>
+          </div>
+          <div class="room-actions">
+            <button id="btn-room-weapon" class="btn">✎ Vẽ vũ khí</button>
+            <button id="btn-room-ready" class="btn">Sẵn sàng</button>
+            <button id="btn-room-start" class="btn primary">Bắt đầu trận</button>
+          </div>
+          <p id="room-status" class="hint center"></p>
+          <p id="room-items" class="hint center"></p>
+        </div>
+      </section>
+
+      <!-- Vẽ vũ khí -->
+      <section id="screen-draw" class="screen">
+        <div class="draw-wrap">
+          <header class="draw-head">
+            <button id="btn-draw-back" class="btn small">‹ Về sảnh</button>
+            <h2 id="draw-title">Vẽ vũ khí — Kiếm sĩ</h2>
+            <div class="ink-meter">
+              <span>Mực</span>
+              <div class="ink-bar"><i id="ink-fill"></i></div>
+              <b id="ink-pct">0%</b>
+            </div>
+          </header>
+          <div class="draw-main">
+            <div class="draw-tools">
+              <div class="palette" id="palette">
+                <button class="swatch active" data-color="#cfd8ea" style="--c: #cfd8ea" title="Thép"></button>
+                <button class="swatch" data-color="#f0c45c" style="--c: #f0c45c" title="Vàng"></button>
+                <button class="swatch" data-color="#e2574c" style="--c: #e2574c" title="Đỏ"></button>
+                <button class="swatch" data-color="#f08a3c" style="--c: #f08a3c" title="Cam"></button>
+                <button class="swatch" data-color="#3ec6b3" style="--c: #3ec6b3" title="Xanh ngọc"></button>
+                <button class="swatch" data-color="#4f9de0" style="--c: #4f9de0" title="Xanh dương"></button>
+                <button class="swatch" data-color="#9b6be0" style="--c: #9b6be0" title="Tím"></button>
+                <button class="swatch" data-color="#6b4529" style="--c: #6b4529" title="Gỗ"></button>
+              </div>
+              <div class="brush-row">
+                <button class="chip" data-size="2">Mảnh</button>
+                <button class="chip active" data-size="4">Vừa</button>
+                <button class="chip" data-size="6">Dày</button>
+                <button class="chip" id="btn-eraser">Tẩy</button>
+              </div>
+              <div class="brush-row">
+                <button class="chip" id="btn-undo">↶ Hoàn tác</button>
+                <button class="chip" id="btn-clear">Xóa hết</button>
+                <button class="chip" id="btn-sample">Mẫu vẽ</button>
+              </div>
+            </div>
+
+            <div class="board-wrap">
+              <div class="board">
+                <canvas id="draw-canvas" width="128" height="128"></canvas>
+                <canvas id="draw-guide" width="128" height="128"></canvas>
+              </div>
+              <p class="board-note">
+                Vẽ phía trên chấm vàng (điểm cầm). Dài → tầm xa, ra đòn chậm. Nhiều mực → đau, đẩy mạnh,
+                đi chậm.
+              </p>
+            </div>
+
+            <div class="stats-panel">
+              <h3>Chỉ số vũ khí</h3>
+              <div id="stat-bars"></div>
+              <p id="draw-warn" class="warn"></p>
+              <div id="draw-kit" class="draw-kit"></div>
+              <button id="btn-fight" class="btn primary big">Vào đấu ⚔</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sân đấu -->
+      <section id="screen-arena" class="screen">
+        <div id="arena-host"></div>
+        <button id="btn-arena-back" class="btn small arena-back">‹ Vẽ lại</button>
+        <button id="btn-pvp-leave" class="btn small arena-back" style="display: none">‹ Rời trận</button>
+        <button id="btn-fullscreen" class="btn small arena-fs" title="Toàn màn hình" aria-label="Bật/tắt toàn màn hình">
+          ⛶
+        </button>
+        <div id="pvp-status" class="overlay hidden">
+          <div class="result-card">
+            <h2>Mất kết nối</h2>
+            <p id="pvp-status-line">Đang vào lại phòng…</p>
+          </div>
+        </div>
+        <div id="result-overlay" class="overlay hidden">
+          <div class="result-card">
+            <h2>Hạ hình nộm!</h2>
+            <p id="result-line"></p>
+            <div class="row">
+              <button id="btn-again" class="btn primary">Đấu lại</button>
+              <button id="btn-rewrite" class="btn">Vẽ vũ khí khác</button>
+            </div>
+          </div>
+        </div>
+        <div id="pvp-result-overlay" class="overlay hidden">
+          <div class="result-card">
+            <h2 id="pvp-result-title">Thắng!</h2>
+            <p id="pvp-result-line"></p>
+            <div class="row">
+              <button id="btn-pvp-again" class="btn primary">Đấu lại</button>
+              <button id="btn-pvp-lobby" class="btn">Về sảnh chờ</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Cách chơi">
+      <div class="result-card help-card">
+        <h2>Cách chơi</h2>
+        <div class="help-grid">
+          <section>
+            <h4>📱 Điện thoại</h4>
+            <p>
+              <b>Nửa trái màn hình:</b> chạm và kéo để đi. Cần ảo hiện ngay chỗ ngón tay nên đổi tay
+              thoải mái.
+            </p>
+            <p>
+              <b>Nửa phải:</b> nút to nhất là đòn thường; ba nút còn lại là chiêu 2, chiêu 3 và chiêu
+              cuối. Hàng nút phía trên là 3 đạo cụ: Né, Núp, Thuốc.
+            </p>
+          </section>
+          <section>
+            <h4>🎮 Máy tính</h4>
+            <p>WASD hoặc phím mũi tên để đi. J K L U (hoặc 1 2 3 4) để ra chiêu. Z X C dùng đạo cụ.</p>
+            <p>Bấm nút góc trên bên phải để bật/tắt toàn màn hình khi chơi trên điện thoại.</p>
+          </section>
+          <section>
+            <h4>⚔ Mẹo thắng</h4>
+            <p>
+              Vẽ vũ khí dài hơn → đánh xa hơn nhưng hồi chiêu lâu hơn. Nhiều mực → sát thương cao
+              nhưng chạy chậm hơn.
+            </p>
+            <p>Đạo cụ mang tối đa mỗi trận: <span id="help-carry">Né 1 · Núp 1 · Thuốc 2</span>.</p>
+            <p>
+              Chế độ khác ở sảnh: <b>Đánh quái</b> (chọn nghề, vũ khí, sống qua các đợt quái) và
+              <b>Xếp hạng</b> (lưu thành tích trên máy).
+            </p>
+          </section>
+        </div>
+        <button id="btn-help-close" class="btn primary big">Đã hiểu</button>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

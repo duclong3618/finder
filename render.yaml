@@ -1,3 +1,4 @@
+# Giữ nguyên tên service "arcana-duel" để URL Render hiện tại không đổi.
 services:
   - type: web
     name: arcana-duel
@@ -5,7 +6,5 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
-      - key: ARCANA_MONGODB_URI
-        sync: false
-      - key: ARCANA_MONGODB_DB
-        value: arcana_duel
+      - key: NODE_ENV
+        value: production

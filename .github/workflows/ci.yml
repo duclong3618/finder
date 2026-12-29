@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, master, friendly-app ]
+    branches: [main, master]
   pull_request:
 
 jobs:
@@ -10,10 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: "22"
+          cache: npm
       - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Run Arcana Duel test suite
-        run: pytest -v tests/test_arcana.py
+        run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - name: Run tests
+        run: npm test

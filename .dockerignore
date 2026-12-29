@@ -1,0 +1,10 @@
+node_modules
+dist
+server/dist
+.git
+.github
+.venv
+.cloud-attachments
+.freebuff
+tests
+*.log

@@ -1,120 +1,140 @@
-# Arcana Duel — Game Đấu Bài Đối Kháng (Yu-Gi-Oh! Style)
+# Sân Đấu 4 Nút
 
-Ứng dụng đấu bài đối kháng 1v1 lấy cảm hứng từ Yu-Gi-Oh!, đã loại bỏ hoàn toàn phần định vị cũ. Tích hợp sẵn **40 lá bài kèm ảnh thật tải về local**, **Deck Builder**, **phòng mã đấu 6 ký tự**, **Rank Elo**, **AI Bot**, **SSE realtime bằng ticket ngắn hạn**, và **CAPTCHA toán học tự chế**.
+Game 2D pixel nhìn từ trên xuống, chơi trên trình duyệt điện thoại và máy tính. Người chơi vẽ vũ khí bằng ngón tay, chọn loại vũ khí và đấu với nhau.
 
-## Tính năng nổi bật
+Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 
-- **Đấu bài 1v1 kiểu Yu-Gi-Oh!:**
-  - 8000 LP, 5 ô Quái thú, 5 ô Phép/Bẫy, Mộ bài, Phase `Main → Battle → End`.
-  - Triệu hồi thường (ATK/DEF), hiến tế (cấp 5–6 cần 1, cấp 7+ cần 2), đổi tư thế.
-  - 10 lá Phép (`Pot of Greed`, `Raigeki`, `Dark Hole`, `Monster Reborn`, `MST`, `Axe of Despair`, `Fissure`, `Dian Keto`, `Ookazi`, `Swords of Revealing Light`).
-  - 6 lá Bẫy tự kích hoạt khi bị tấn công (`Mirror Force`, `Magic Cylinder`, `Sakuretsu Armor`, `Trap Hole`, `Draining Shield`, `Ring of Destruction`).
-  - Chống gian lận phía server: đối thủ không bao giờ nhận được dữ liệu bài trên tay hoặc lá úp.
-- **3 chế độ chơi:**
-  - **Đấu luyện với AI Bot** (vào trận ngay).
-  - **Phòng Mã Đấu 6 ký tự** để rủ bạn bè chơi trực tiếp.
-  - **Đấu Rank (Elo)** tự động ghép cặp + Bảng xếp hạng (Bronze → Silver → Gold → Platinum → Legend → King of Games).
-- **Custom bộ bài (Deck Builder):** tạo/sửa/xóa/chọn bộ bài 20–40 lá (tối đa 3 bản mỗi lá), tìm kiếm & lọc theo loại Quái/Phép/Bẫy.
-- **CAPTCHA toán học tự chế (xác thực server-side, dùng 1 lần):**
-  - **Đăng nhập:** bắt buộc giải **phương trình bậc 2** ($ax^2 + bx + c = 0$, nghiệm nguyên đẹp).
-  - **Nhập sai mật khẩu 3 lần:** tự động bật khóa bảo mật bắt giải **bài vi tích phân** (tích phân xác định hoặc đạo hàm tại điểm) trước khi cho đăng nhập tiếp.
-- **Bảo mật & hạ tầng đã nâng cấp:**
-  - **SSE ticket ngắn hạn** (`POST /api/events/ticket`, TTL 60s, dùng 1 lần) — không truyền Bearer token trên URL query.
-  - **MongoDB TTL index** tự động dọn `sessions`, `challenges`, `rooms` hết hạn.
-  - **Quản lý tài khoản:** đổi mật khẩu, đăng xuất mọi thiết bị, xóa tài khoản (`DELETE /api/me`).
-  - **Rate limit** theo IP / tài khoản.
-  - **GitHub Actions CI** tự chạy bộ test Pytest.
+## Trạng thái: Giai đoạn 2 — phòng online 1v1 + 7 loại vũ khí
 
-## Sân 3D Túc Mệnh (tab 3D)
+Đã có:
 
-Tab **3D** trong web client thêm năm chế độ, đồng thời model **Arona** đứng trên đảo tinh cầu ở nền 3D của game bài (bật/tắt trong Cài đặt):
+- **7 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**
 
-- **Nhân vật:** xem 3 nhân vật, xoay/zoom, tự xoay; nhân vật tự thở, nghiêng đầu, tóc và hào quang chuyển động (model không kèm animation). Chọn nhân vật lưu máy (`tm_char3d`):
-  - `blue-archive-arona_shadeless.glb` — Blue Archive Arona, tác giả *cataverage8* trên Sketchfab, giấy phép **CC-BY-4.0**.
-  - `vivi.vrm` — Vivi (VRoid AvatarSample_E), **CC0**, nguồn: github.com/rehan-remade/open-annie (bản gốc VRoid Project / pixiv).
-  - `base-female.vrm` — Base_Female (VRoid Studio), **CC0**, nguồn: handy.moe/3d/base-female (bản gốc VRoid Project / pixiv).
-- **Tương tác với Arona (kế hoạch):** xem `README-TUONG-TAC-ARONA.md` — task cho từng tương tác (tháo/đi giầy, tay, tóc mái, xoa đầu, má, vai, váy, chân), hạ tầng chạm theo xương và thứ tự làm.
-- **Xé tất:** tất được cắt trực tiếp từ lưới chân nhân vật đang chọn (theo xương chân), nên tất mặc trên chân nhân vật thật. Dùng thuật toán xé tất của repo [LcL-SilkAndShade](https://github.com/csdjk/LcL-SilkAndShade) (MIT, © 2026 Li ChangLong / csdjk) — repo đã clone vào `third_party/LcL-SilkAndShade/`; phần xé được port sang JavaScript tại `arcana/web/silkShade.js` (`TearProfile.cs` + `StockingDamage.cs`: atlas R lỗ thủng, G viền nén, B sợi ngang còn sót, A áp lực vải, nấc thang sợi dọc `RunLength`). Tất được bake thành `SkinnedMesh` dùng chung bộ xương với lưới thân nên bám theo chuyển động của chân, không hở. Tất lụa mỏng theo góc nhìn (fresnel: nhìn thẳng thấy da, nhìn nghiêng đậm dần, đùi đậm hơn cổ chân), có bóng (sheen + spec), hạt vải, viền/ren cổ tất. **7 kiểu tất** (Đen mỏng, Đen dày, Lưới cá, Trắng ren có cổ ren răng cưa, Sọc đôi, Chấm bi, Da mỏng); mỗi kiểu có màu nhuộm/màu viền, độ dày, độ bóng, hệ số co giãn (càng cao càng khó rách → ngưỡng rách và biên độ kéo giãn thay đổi theo kiểu), cỡ vết rách; kiểu được lưu trong `localStorage.tm_stock_style`. Kéo chuột/ngón tay trên mặt tất để kéo giãn, tất phồng lên theo điểm kéo và kêu sột soạt; kéo đủ mạnh sẽ rách thành lỗ theo hướng kéo (mỗi chân một atlas riêng, có hạt vải bắn ra); kéo mép cổ tất xuống để tụt tất (có nếp gấp, cắt phần vải phía trên, kéo lên lại để mặc lại); thả tay thì tất đàn hồi lại. Nút: Xé thử một đường, Vá vết cuối, Kéo tất lên, Vá lại.
-- **Súng & Bắn:** xưởng tự chế súng (tên, màu sơn, nòng, băng đạn, ngắm, đầu nòng, báng, laser, giảm thanh — chỉ số sát thương/tốc độ bắn/chính xác/độ giật/nạp đạn đổi theo) và trường bắn 3D 60 giây với bia bài, tinh thể, drone di động, chuỗi điểm, kỷ lục lưu máy, âm thanh tổng hợp WebAudio.
-- **Đấu Boss (chế độ bắn 3D riêng):** dùng cây súng đã chế, bắn trùm là nhân vật 3D khác (máu 560, tự bắn đạn cầu lửa về phía bạn). Thắng/thua tính theo thanh máu; thắng lưu tổng số lần hạ boss (`tm_boss_wins`).
-- **Đấu Rank 3D (chế độ bắn 3D riêng):** đấu súng với đối thủ ngẫu nhiên (280 máu, 75 giây). Thắng/thua cộng trừ Elo 3D lưu máy (`tm_3d_elo`, K=32), xếp hạng Đồng → Bạc → Vàng → Bạch Kim → Kim Cương → Tinh Anh → Truyền Thuyết.
-- **Ánh sáng nhân vật:** model gốc là unlit phẳng, game thay bằng shader có sáng/tối kiểu cel, viền sáng (tóc, da, quần áo), bóng đổ dưới chân và chuyển động thở/nghiêng người nhẹ (như Arona trên nền 3D).
-- **Âm thanh:** tiếng bắn, trúng, nạp đạn, xé tất, thắng/thua (WebAudio tổng hợp, không cần file) và nhạc nền 3D tự tổng hợp (êm khi xem nhân vật/xé tất, dồn nhịp khi Đấu Boss/Đấu Rank). Nút 🔊 trong khung 3D bật/tắt tiếng; nếu tiếng tắt, kiểm tra nút 🔊/🔇 trên thanh trên cùng (trạng thái lưu trong `arcana_muted`).
-- Thư viện local: `arcana/web/assets/vendor/GLTFLoader.js` (three.js r128), model tại `arcana/web/assets/models/`.
+  | Loại | Chức nghiệp | Nội tại | Chiêu thường (J / K / L) | Chiêu cuối (U) |
+  |---|---|---|---|---|
+  | Kiếm | Kiếm sĩ | Áp sát: giảm 20% sát thương chịu | Chém · Lướt chém · Xoáy kiếm | **Thiên Kiếm Trảm** — quét khổng lồ |
+  | Cung | Cung thủ (máu thấp) | Đứng xa tăng sát thương, tối đa +25% | Bắn tên (tầm trung ~125–160 px) · Lộn né · Mưa tên | **Xuyên Vân Tiễn** — tên xuyên qua, tầm 330 px |
+  | Rìu | Chiến binh rìu (máu cao) | Đẩy lùi mạnh hơn 20% | Bổ rìu · Lao bổ · Xoay rìu | **Địa Chấn Bổ** — đập đất, nứt sàn |
+  | Giáo | Thương sĩ | Tầm đánh xa hơn 12% | Đâm giáo · Lướt đâm · Quét giáo | **Bách Xuyên Thích** — 5 đường đâm xuyên |
+  | Đinh ba | Hải vương | Mọi đòn gây thêm 8% sát thương | Đâm ba mũi · Lướt sóng · Xoáy nước | **Hải Triều Nộ** — sóng lớn quanh người |
+  | Ngựa đồng | Kỵ sĩ đồng | Tốc chạy +12% | Húc đồng · Phi nước đại · Vó ngựa sắt | **Vạn Mã Bôn Đằng** — lao xuyên 210 px |
+  | Trọng kích | Trọng binh (máu cao nhất) | Bỏ qua giảm sát thương áp sát của Kiếm sĩ, +10% sát thương | Đập búa · Xung kích · Bão sắt | **Thiên Thạch Kích** — đập đất cực mạnh |
+
+  Chiêu cuối hồi 22 giây, hiệu ứng lớn (vòng xung kích, tia lửa, quầng sáng, rung màn hình, vệt tên, mưa tên rơi…).
+  Phím máy tính: WASD / mũi tên để đi, **J K L U** hoặc **1 2 3 4** để đánh, **Z X C** dùng đạo cụ. Điện thoại: chạm nửa trái màn hình để đi (cần ảo hiện ngay chỗ ngón tay), 4 nút chiêu ở nửa phải (nút to nhất là đòn thường), 3 nút đạo cụ ở hàng trên; có rung phản hồi, vòng sáng khi bấm trúng nút và nút toàn màn hình ở góc phải trên.
+
+- **Sảnh chọn loại vũ khí:** 7 thẻ (Kiếm, Cung, Rìu, Giáo, Đinh ba, Ngựa đồng, Trọng kích) kèm mô tả chiêu và nội tại. Lựa chọn lưu trên máy (`localStorage`, khóa `sd4n_kind_v1`).
+- **Vẽ vũ khí:** khung vẽ 128×128 có điểm cầm, hình mờ gợi ý theo loại, 8 màu, 3 cỡ nét, tẩy, hoàn tác, xóa hết, **mẫu vẽ theo loại đang chọn**, giới hạn mực. Bản vẽ lưu trên máy (`sd4n_weapon_v1`).
+- **Chỉ số tính từ hình vẽ** (mọi chỉ số chỉ lệch ±20% so với mức chuẩn):
+  - Dài → tầm đánh xa hơn, hồi đòn lâu hơn.
+  - Nhiều mực → sát thương và đẩy lùi cao hơn, đi chậm hơn.
+  - Màu chủ đạo chỉ đổi màu hiệu ứng chiêu.
+  - Máu tối đa theo loại (Cung 102, Kiếm/Giáo/Ngựa đồng 120, Đinh ba 126, Rìu 132, Trọng kích 138).
+- **Cấp độ nhân vật + cửa hàng + đạo cụ:**
+  - Hồ sơ lưu trên máy (`sd4n_profile_v1`): XP, xu, túi đạo cụ. Hồ sơ mới: Lv.1, 70 xu, Né 1, Núp 1, Thuốc 1.
+  - Thắng online +50 XP, +35 xu; thua +18 XP, +12 xu; hòa +30 XP, +22 xu; hạ hình nộm offline +22 XP, +10 xu (thua offline +8 XP, +3 xu). Cấp tối đa 10; ngưỡng lên cấp `50 + 30 × cấp` XP (Lv.1→2: 80 XP, Lv.9→10: 320 XP, tổng Lv.1→10: 1800 XP); mỗi cấp +2% máu tối đa, +1% sát thương (máy chủ tự tính lại máu và sát thương theo cấp gửi lên, kẹp 1..10).
+  - **Cửa hàng:** mua đạo cụ bằng xu (túi tối đa 9 mỗi loại).
+  - **3 đạo cụ dùng trong trận** (mỗi lần dùng mất 1 cái; online máy chủ tự kiểm tra túi, hồi chiêu và giới hạn mang theo mỗi trận; offline dùng thử miễn phí):
+    - **Né (Z)** — 35 xu, hồi 6 giây, mang tối đa **1**/trận: lộn nhanh 64 px, bất tử 0,25 giây, tránh mọi đòn.
+    - **Núp (X)** — 50 xu, hồi 10 giây, mang tối đa **1**/trận: ẩn mình 1,2 giây, đối thủ mất tự nhắm (kể cả mưa tên), đi chậm hơn (55%); ra chiêu thì hiện hình.
+    - **Thuốc (C)** — 40 xu, hồi 5 giây, mang tối đa **2**/trận: hồi ngay 25% máu tối đa.
+    - Đạo cụ không mang theo vẫn nằm trong túi; sau trận chỉ trừ đúng số đã dùng.
+- **Chơi thử offline:** hình nộm 320 máu, đủ 4 chiêu của loại đang chọn, chiêu tự nhắm vào địch gần nhất trong tầm (Cung thủ nhắm xa hơn).
+- **Đánh quái (offline, nút ở sảnh):** chọn 1 trong 4 chức nghiệp (Kiếm sĩ, Cung thủ, Pháp sư, Sát thủ) và 14 vũ khí; sống qua các đợt quái trên bản đồ Đảo Dung Nham, gặp trùm mỗi 3 đợt. Đứng lên hố lửa sẽ mất máu.
+- **Bảng xếp hạng (nút ở sảnh):** lưu top 10 trận Đánh quái tốt nhất trên máy (`sd4n_rank_v1`): tên, nghề, vũ khí, đợt, số quái hạ, ngày.
+- **Giao diện điện thoại:** menu chơi được ở cả chiều dọc (chỉ nhắc xoay ngang khi vào trận), khu vực chạm lớn, ô nhập chữ 16px, sảnh/cửa hàng/phòng chờ/vẽ vũ khí xếp gọn theo bề ngang; có bảng **? Cách chơi**, nút **Chép mã** phòng và nút toàn màn hình.
+- **Phòng online 1v1 (Colyseus):**
+  - Tạo phòng → nhận **mã phòng 5 ký tự**, **link mời** (`?phong=CODE`) và **mã QR** (vẽ ngay trên máy) + nút chép link. Vẫn nhập mã tay ở màn "Vào phòng bằng mã".
+  - Mở link mời hoặc quét QR sẽ tự điền mã và vào phòng (nếu đã có tên trên máy).
+  - Sảnh chờ hiện vũ khí, loại và chỉ số từng người; chủ phòng bấm "Bắt đầu trận" khi cả hai đã vẽ vũ khí và bấm Sẵn sàng.
+  - **Máy chủ quyết định tất cả:** vị trí, sát thương, hồi chiêu, đạn, mưa tên, nội tại. Máy khách chỉ gửi hướng đi và chỉ số chiêu. Ảnh vũ khí 128×128 được nén theo đoạn màu trước khi gửi (giới hạn gói tin WebSocket).
+  - Mô phỏng 30 Hz, trận 2 phút; hết giờ ai nhiều máu hơn thắng. Hạ gục nhau hoặc đối thủ rời phòng cũng kết thúc trận.
+  - Sau trận: **Đấu lại** (về sảnh, chủ phòng bắt đầu ván mới) hoặc **Về sảnh chờ**.
+  - **Vào lại khi mất mạng:** mất kết nối được giữ ghế 12 giây; tự vào lại và nhận lại trạng thái trận (`resume`), tải lại trang giữa trận cũng tự vào lại nhờ mã phiên trong `sessionStorage`.
+
+Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, Pháp sư, âm thanh, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
+
+## Công nghệ
+
+- **Máy khách (game):** Phaser 3 + TypeScript + Vite. Đồ họa pixel vẽ bằng mã (không cần tệp ảnh ngoài). `qrcode` để vẽ mã QR.
+- **Dùng chung (`shared/`):** `weapon.ts` (loại vũ khí, bộ chiêu, nội tại, chỉ số), `items.ts` (cấp độ, đạo cụ, thưởng trận), `pvp.ts` (giao thức phòng, nén ảnh vũ khí, luật va chạm). Chạy chung ở máy khách và máy chủ.
+- **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`) + Colyseus 0.18 (`DuelRoom`, tối đa 2 người/phòng). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
+- **Sân đấu:** nền đá kiểu bàn cờ có huy hiệu rune giữa sân, quầng sáng, cờ treo tường, bốn cột lửa có quầng ấm và hạt than bay.
+- **Kiểm thử:** Vitest (37 bài) + kịch bản e2e 2 máy khách tự động (`scripts/e2e-pvp.mjs`).
 
 ## Cấu trúc dự án
 
 ```text
-├── arcana/
-│   ├── main.py              # Entrypoint FastAPI (arcana.main:app)
-│   ├── api.py               # REST API + SSE ticket stream
-│   ├── service.py           # Nghiệp vụ tài khoản, bộ bài, phòng đấu, Elo
-│   ├── duel_engine.py       # Engine đấu bài 1v1 + Bot AI
-│   ├── captcha.py           # Sinh & kiểm tra phương trình bậc 2 / vi tích phân
-│   ├── cards.py             # Đọc catalog & kiểm tra tính hợp lệ của bộ bài
-│   ├── db.py                # MongoDB Atlas + TTL indexes (hỗ trợ mongomock://)
-│   ├── events.py            # Kênh SSE + ticket dùng 1 lần
-│   ├── ratelimit.py         # Giới hạn tần suất API
-│   ├── data/
-│   │   └── cards_catalog.json
-│   └── web/
-│       ├── index.html
-│       ├── styles.css
-│       ├── app.js
-│       ├── bg3d.js          # Nền tinh cầu 3D + Arona
-│       ├── silkShade.js     # Port JS thuật toán xé tất LcL-SilkAndShade (MIT)
-│       ├── arena3d.js       # Sân 3D: Nhân vật, Xé tất, Súng & Bắn, Đấu Boss, Đấu Rank
-│       └── assets/
-│           ├── cards/       # 40 ảnh lá bài tải về từ YGOPRODeck
-│           ├── models/      # Arona GLB (CC-BY-4.0) + Vivi, Base-Female VRM (CC0)
-│           └── vendor/      # three.min.js r128 + GLTFLoader.js
-├── third_party/
-│   └── LcL-SilkAndShade/    # Repo gốc (MIT) dùng cho thuật toán xé tất
-├── friendly_app/            # App Android (đã dọn sạch code định vị, đổi tên Arcana Duel)
+├── client/
+│   ├── index.html
+│   └── src/
+│       ├── main.ts            # Màn hình, chọn loại vũ khí, phòng online, QR, khung vẽ, cửa hàng
+│       ├── profile.ts        # Hồ sơ trên máy: XP, cấp, xu, túi đạo cụ
+│   ├── style.css
+│   ├── net/online.ts      # Bọc Colyseus SDK: tạo/vào phòng, vào lại
+│   ├── game/
+│   │   ├── ArenaScene.ts  # Sân offline: hình nộm, 4 chiêu, đạn/mưa tên
+│   │   ├── PvpScene.ts    # Sân online 1v1 theo gói tin máy chủ
+│   │   ├── adventure.ts   # Chế độ Đánh quái: nghề, vũ khí, đợt quái, trùm
+│   │   ├── rank.ts        # Bảng xếp hạng Đánh quái trên máy
+│   │   ├── vfx.ts         # Hiệu ứng và bản đồ Đảo Dung Nham cho Đánh quái
+│   │   ├── touch.ts       # Bố cục nút cảm ứng, cần ảo bám ngón tay, rung
+│   │   ├── fx.ts          # Hiệu ứng chiêu dùng chung (quét, đâm, xoáy, đập đất, tên, mưa tên)
+│   │   └── pixelArt.ts    # Sinh texture pixel: sàn, nhân vật, hình nộm, cột lửa
+│       └── ui/drawEditor.ts   # Khung vẽ theo loại, mẫu vẽ, giới hạn mực, chỉ số
+├── shared/
+│   ├── weapon.ts              # Loại vũ khí, bộ chiêu, nội tại, chỉ số
+│   └── pvp.ts                 # Tin nhắn phòng, nén ảnh vũ khí, hình học va chạm
+├── server/src/
+│   ├── index.ts               # HTTP + Colyseus + phục vụ dist/
+│   ├── DuelRoom.ts            # Phòng 1v1: sảnh chờ, mô phỏng 30 Hz, vào lại
+│   └── registry.ts            # Mã phòng → roomId
 ├── scripts/
-│   ├── fetch_cards.py       # Script tải lại ảnh & metadata bài
-│   ├── check_mongo.py       # Kiểm tra kết nối MongoDB Atlas
-│   ├── build_friendly.sh    # Build APK Android
-│   └── setup_android_sdk.sh
+│   ├── build-server.mjs       # esbuild → server/dist/index.mjs
+│   └── e2e-pvp.mjs            # Kiểm thử đầu-cuối 2 máy khách
 ├── tests/
-│   └── test_arcana.py       # Bộ test tự động Pytest
-├── .github/workflows/ci.yml
 ├── Dockerfile
 ├── docker-compose.yml
 ├── render.yaml
-├── requirements.txt
-└── .env.example
+└── .github/workflows/ci.yml
 ```
 
 ## Chạy tại máy
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env
-# Điền ARCANA_MONGODB_URI (hoặc mongomock://local để chạy tạm trong bộ nhớ)
-uvicorn arcana.main:app --host 0.0.0.0 --port 8000 --reload
+npm install
+npm run build          # kiểm tra kiểu + build máy khách và máy chủ
+npm start              # http://127.0.0.1:8000  (cổng theo biến PORT)
+npm test               # chạy kiểm thử
 ```
 
-- Giao diện game: `http://127.0.0.1:8000/`
-- Health check: `http://127.0.0.1:8000/health`
-- Swagger API Docs: `http://127.0.0.1:8000/docs`
+Chơi online ở máy cần chạy bản build rồi `npm start` (chưa cấu hình proxy WebSocket cho `npm run dev`). Mở 2 tab cùng `http://127.0.0.1:8000`, tạo phòng ở tab 1, nhập mã / mở link mời / quét QR ở tab 2.
 
-### Tải lại asset bài từ mạng
+Kiểm thử nhanh máy chủ phòng (2 máy khách tự động, gồm cả cung thủ, mưa tên, chiêu cuối, đấu lại, bỏ trận):
 
 ```bash
-python scripts/fetch_cards.py
+npm start              # cửa sổ khác
+npm run e2e            # hoặc: node scripts/e2e-pvp.mjs http://127.0.0.1:8000
 ```
 
-### Chạy kiểm thử tự động
+## Triển khai lên Vercel (giao diện) + Render (máy chủ game)
 
-```bash
-pytest -v tests/test_arcana.py
-```
+Vercel chỉ chạy được phần web tĩnh. Phòng online dùng WebSocket giữ kết nối lâu dài nên máy chủ Colyseus cần chạy trên dịch vụ có tiến trình Node thường trực (ví dụ Render với `render.yaml` có sẵn). Cách làm:
 
-## Triển khai Docker / Render
+1. **Máy chủ game lên Render:** đưa mã lên GitHub rồi tạo dịch vụ Blueprint từ `render.yaml` (hoặc dùng dịch vụ `arcana-duel` đang có). Ghi lại địa chỉ HTTPS của dịch vụ, ví dụ `https://ten-dich-vu.onrender.com`. Có thể đặt biến môi trường `CORS_ORIGIN` bằng địa chỉ Vercel nếu muốn chặn tên miền lạ (mặc định đang mở `*`).
+2. **Giao diện lên Vercel:** nhập repo vào Vercel (hoặc chạy `npx vercel`). File `vercel.json` đã đặt sẵn lệnh build `npm run build:client` và thư mục xuất `dist`.
+3. Trong **Settings → Environment Variables** của Vercel, thêm:
+   - `VITE_SERVER_URL` = địa chỉ máy chủ Render ở bước 1 (không có dấu `/` cuối).
+4. Bấm **Redeploy**. Giao diện sẽ chạy trên tên miền Vercel, còn tạo phòng / vào phòng / đấu online gọi sang máy chủ Render.
+
+Không đặt `VITE_SERVER_URL` thì game tự gọi cùng tên miền như cũ (dùng khi chạy chung một máy chủ). Link mời vẫn trỏ về tên miền đang mở game (Vercel).
+
+## Triển khai (giữ nguyên URL Render)
+
+`render.yaml` vẫn dùng service `arcana-duel` (Docker, gói free, kiểm tra `/health`), nên khi đẩy mã mới lên nhánh `main`, Render build lại và URL cũ phục vụ game mới.
 
 ```bash
 docker compose up -d --build
 ```
 
-Trên Render: tạo Blueprint từ `render.yaml`, khai báo `ARCANA_MONGODB_URI` (hỗ trợ fallback sang `FRIENDLY_MONGODB_URI`).
+Máy chủ nghe theo biến `PORT` (mặc định 8000). Colyseus dùng chung cổng HTTP nên không cần mở thêm cổng.
