@@ -141,10 +141,12 @@ Máy chủ nghe theo biến `PORT` (mặc định 8000). Colyseus dùng chung c�
 
 ## Bản đồ & vật cản
 
-Có 3 sân đấu trong `shared/maps.ts`, chọn ở sảnh chính (offline) hoặc trong sảnh chờ phòng (chủ phòng chọn, cả hai dùng chung):
+Có 5 sân đấu trong `shared/maps.ts`, chọn ở sảnh chính (offline) hoặc trong sảnh chờ phòng (chủ phòng chọn, cả hai dùng chung):
 
-- **Sân Cổ**: sàn đá rộng, không vật cản.
-- **Rừng Sương**: cây và đá chắn sân.
-- **Hang Lửa**: tinh thạch và đá đỏ giữa hang.
+- **Sân Cổ**: hai tường đá thấp trên dưới, giữa sân thoáng.
+- **Rừng Sương**: cây, đá và hàng rào gỗ chắn sân.
+- **Hang Lửa**: tinh thạch, tường dung nham và đá đỏ giữa hang.
+- **Thành Cổ**: hai tường đá dài chắn trên dưới, mở lối giữa và hai bên.
+- **Mê Cung Đá**: tường xếp lệch tạo lối đi zíc zắc, có khối giữa chặn đường thẳng.
 
-Vật cản chặn đường đi, cú lướt, đòn đẩy lùi và tên bay. Màu sàn, tường và vật cản được vẽ riêng cho từng bản đồ.
+Vật cản gồm cây/đá/tinh thạch (hình tròn) và tường (hình chữ nhật). Chúng chặn đường đi, cú lướt, đòn đẩy lùi và tên bay. Sân và vật cản vẽ theo phối cảnh 2.5D (mặt trên, mặt trước, bóng đổ) với màu riêng cho từng bản đồ.

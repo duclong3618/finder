@@ -11,39 +11,66 @@ import {
 const BOUNDS = { minX: 28, maxX: 612, minY: 62, maxY: 336 };
 
 describe('bản đồ sân đấu', () => {
-  it('có 3 bản đồ, mặc định là Sân Cổ không vật cản', () => {
-    expect(MAP_LIST.length).toBe(3);
+  it('có 5 bản đồ, mặc định là Sân Cổ, map nào cũng có vật cản', () => {
+    expect(MAP_LIST.length).toBe(5);
     expect(normalizeMapId('không-có')).toBe(DEFAULT_MAP_ID);
-    expect(getMap(DEFAULT_MAP_ID).obstacles.length).toBe(0);
-    expect(getMap('forest').obstacles.length).toBeGreaterThan(0);
-    expect(getMap('lava').obstacles.length).toBeGreaterThan(0);
+    for (const m of MAP_LIST) {
+      expect(m.obstacles.length).toBeGreaterThan(0);
+    }
+    expect(getMap('maze').obstacles.some((o) => o.kind === 'wall')).toBe(true);
   });
 
-  it('vật cản không chặn hành lang giữa hai người chơi (y≈200)', () => {
+  it('vật cản không đè lên điểm xuất phát hai bên', () => {
     for (const m of MAP_LIST) {
-      if (m.id === 'arena') continue;
-      // Đường đi thẳng A(130,200) → B(510,200) phải thông.
-      expect(segmentHitsObstacle(130, 200, 510, 200, 10, m.obstacles)).toBe(false);
-      // Không vật cản nào đè lên điểm xuất phát.
-      for (const ob of m.obstacles) {
-        expect(Math.hypot(ob.x - 130, ob.y - 200)).toBeGreaterThan(ob.r + 10);
-        expect(Math.hypot(ob.x - 510, ob.y - 200)).toBeGreaterThan(ob.r + 10);
+      for (const [sx, sy] of [
+        [130, 200],
+        [510, 200],
+      ]) {
+        const p = resolveCircle(sx, sy, 10, m.obstacles, BOUNDS);
+        expect(Math.hypot(p.x - sx, p.y - sy)).toBeLessThan(0.001);
       }
     }
   });
 
-  it('resolveCircle đẩy người chơi ra khỏi vật cản và giữ trong sân', () => {
-    const obstacles = [{ x: 200, y: 150, r: 20, kind: 'rock' as const }];
-    const p = resolveCircle(205, 152, 10, obstacles, BOUNDS);
+  it('hành lang giữa y≈200 thông ở các map thường, bị chặn ở Mê Cung Đá', () => {
+    for (const id of ['arena', 'forest', 'lava', 'ruins']) {
+      const m = getMap(id);
+      expect(segmentHitsObstacle(130, 200, 510, 200, 10, m.obstacles)).toBe(false);
+    }
+    expect(segmentHitsObstacle(130, 200, 510, 200, 10, getMap('maze').obstacles)).toBe(true);
+  });
+
+  it('resolveCircle đẩy người chơi ra khỏi vật cản tròn và tường', () => {
+    const circle = [{ x: 200, y: 150, r: 20, kind: 'rock' as const }];
+    const p = resolveCircle(205, 152, 10, circle, BOUNDS);
     expect(Math.hypot(p.x - 200, p.y - 150)).toBeCloseTo(30, 4);
-    const edge = resolveCircle(999, -50, 10, obstacles, BOUNDS);
+
+    const wall = [{ kind: 'wall' as const, x: 300, y: 180, w: 100, h: 40 }];
+    // Đi từ trái vào tường thì bị chặn ở mép trái (250 - bán kính 10).
+    const q = resolveCircle(245, 180, 10, wall, BOUNDS);
+    expect(q.x).toBeCloseTo(240, 4);
+    expect(q.y).toBeCloseTo(180, 4);
+    // Tâm nằm trong tường thì bị đẩy ra cạnh gần nhất.
+    const inside = resolveCircle(295, 181, 10, wall, BOUNDS);
+    expect(inside.x).toBe(295);
+    expect(inside.y).toBeGreaterThanOrEqual(209.999);
+    // Đi vòng qua trên đầu tường thì không bị cản.
+    const above = resolveCircle(300, 140, 10, wall, BOUNDS);
+    expect(above.x).toBe(300);
+    expect(above.y).toBe(140);
+
+    const edge = resolveCircle(999, -50, 10, circle, BOUNDS);
     expect(edge.x).toBe(BOUNDS.maxX);
     expect(edge.y).toBe(BOUNDS.minY);
   });
 
-  it('tên bay bị vật cản chặn', () => {
-    const obstacles = [{ x: 320, y: 100, r: 26, kind: 'tree' as const }];
+  it('tên bay bị vật cản tròn và tường chặn', () => {
+    const obstacles = [
+      { x: 320, y: 100, r: 26, kind: 'tree' as const },
+      { kind: 'wall' as const, x: 320, y: 280, w: 120, h: 24 },
+    ];
     expect(segmentHitsObstacle(250, 100, 400, 100, 3, obstacles)).toBe(true);
+    expect(segmentHitsObstacle(150, 280, 500, 280, 3, obstacles)).toBe(true);
     expect(segmentHitsObstacle(130, 200, 510, 200, 3, obstacles)).toBe(false);
   });
 });

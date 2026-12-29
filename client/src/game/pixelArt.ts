@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getMap, type PropKind } from '../../../shared/maps';
+import { getMap, type PropKind, type WallTone } from '../../../shared/maps';
 
 type Palette = Record<string, string>;
 
@@ -112,6 +112,54 @@ const GROUND_THEMES: Record<string, GroundTheme> = {
     flowers: ['#f0c45c', '#f3ecff', '#ff8ad8'],
     wallBg: '#13231b',
     bricks: ['#234231', '#1f3a2b', '#2a4c38', '#224030', '#274836'],
+  },
+  ruins: {
+    base: '#3a2f28',
+    floor: ['#5a4a3a', '#544436', '#4e3f32', '#60503e', '#584838', '#523f32', '#5d4c3c'],
+    checker: '#4a3a2e',
+    flecks: ['#6b5846', '#43342a', '#75604c', '#806a52'],
+    path: 'rgba(255,210,140,0.06)',
+    haloRgb: '240,180,100',
+    ringDark: 'rgba(24,14,8,0.42)',
+    ringMain: 'rgba(240,190,120,0.34)',
+    ringSoft: 'rgba(255,230,190,0.14)',
+    ringMid: 'rgba(240,190,120,0.2)',
+    ringCore: 'rgba(255,210,120,0.26)',
+    ringCore2: 'rgba(255,210,120,0.12)',
+    runeA: 'rgba(255,225,160,0.55)',
+    runeB: 'rgba(220,170,110,0.4)',
+    star: 'rgba(255,215,170,0.18)',
+    core: 'rgba(255,190,100,0.22)',
+    cross: 'rgba(255,200,140,0.2)',
+    grass: ['#7a6a4a', '#8a7a54', '#6a5a3e', '#9a8a5e'],
+    pebbles: ['#6a5744', '#5b4a3a', '#7a6650'],
+    flowers: ['#f0c45c', '#ffe9b0', '#ff9d6c'],
+    wallBg: '#241c18',
+    bricks: ['#4a3a2e', '#43342a', '#564334', '#46362a', '#4e3d30'],
+  },
+  maze: {
+    base: '#1f2a30',
+    floor: ['#2c4148', '#293c43', '#25363d', '#31484f', '#2e434a', '#2a3e45', '#2f464d'],
+    checker: '#22333a',
+    flecks: ['#38535c', '#1d2d33', '#3f5d67', '#476874'],
+    path: 'rgba(140,225,235,0.06)',
+    haloRgb: '110,205,225',
+    ringDark: 'rgba(6,18,22,0.42)',
+    ringMain: 'rgba(140,220,235,0.32)',
+    ringSoft: 'rgba(215,248,255,0.14)',
+    ringMid: 'rgba(140,220,235,0.2)',
+    ringCore: 'rgba(150,235,255,0.26)',
+    ringCore2: 'rgba(150,235,255,0.12)',
+    runeA: 'rgba(180,240,250,0.55)',
+    runeB: 'rgba(130,190,205,0.4)',
+    star: 'rgba(180,230,240,0.18)',
+    core: 'rgba(140,225,240,0.22)',
+    cross: 'rgba(150,215,225,0.2)',
+    grass: ['#3a7a78', '#4a8f8a', '#2f6668', '#5aa5a0'],
+    pebbles: ['#46606a', '#3a525b', '#546e78'],
+    flowers: ['#f0c45c', '#d8f6ff', '#7ad8ff'],
+    wallBg: '#121a20',
+    bricks: ['#24404a', '#1f3841', '#2c4a54', '#223e48', '#29454f'],
   },
   lava: {
     base: '#26161f',
@@ -301,8 +349,16 @@ export function makeGround(scene: Phaser.Scene, mapId: string = 'arena'): void {
     }
   }
 
-  // Tường đá quanh sân
+  // Đổ bóng phối cảnh nhẹ: trên sáng hơn, dưới tối hơn cho sân có chiều sâu
   const BAND = 18;
+  const shade = g.createLinearGradient(0, BAND, 0, H - BAND);
+  shade.addColorStop(0, 'rgba(255,255,255,0.06)');
+  shade.addColorStop(0.4, 'rgba(255,255,255,0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.2)');
+  g.fillStyle = shade;
+  g.fillRect(BAND, BAND, W - BAND * 2, H - BAND * 2);
+
+  // Tường đá quanh sân
   g.fillStyle = theme.wallBg;
   g.fillRect(0, 0, W, BAND);
   g.fillRect(0, H - BAND, W, BAND);
@@ -652,14 +708,61 @@ function makePropTextures(scene: Phaser.Scene): void {
   }
 }
 
-/** Vẽ vật cản của bản đồ (cây, đá, tinh thạch) lên sân. */
+interface WallPalette {
+  top: number;
+  dark: number;
+  edge: number;
+  seam: number;
+}
+
+const WALL_TONES: Record<WallTone, WallPalette> = {
+  stone: { top: 0x6f789c, dark: 0x3d4362, edge: 0xb8c2e6, seam: 0x4a5274 },
+  wood: { top: 0x7a5634, dark: 0x4e3520, edge: 0xd0a26a, seam: 0x5c3f24 },
+  lava: { top: 0x6e332f, dark: 0x351619, edge: 0xff9a62, seam: 0x4a2528 },
+};
+
+/** Vẽ vật cản của bản đồ (cây, đá, tinh thạch, tường) lên sân theo phối cảnh 2.5D. */
 export function drawMapProps(scene: Phaser.Scene, mapId: string): void {
   const map = getMap(mapId);
   if (map.obstacles.length === 0) return;
   makePropTextures(scene);
+  const g = scene.add.graphics().setDepth(6);
   for (const ob of map.obstacles) {
-    const scale = (ob.r * 2.4) / 8;
-    scene.add.ellipse(ob.x, ob.y + ob.r * 0.38, ob.r * 2.1, ob.r * 0.8, 0x000000, 0.3).setDepth(5);
-    scene.add.image(ob.x, ob.y, `prop-${ob.kind}`).setOrigin(0.5, 0.62).setScale(scale).setDepth(6);
+    if (ob.kind === 'wall') {
+      const p = WALL_TONES[ob.tone ?? 'stone'];
+      const x0 = Math.round(ob.x - ob.w / 2);
+      const y0 = Math.round(ob.y - ob.h / 2);
+      const faceH = 11;
+      // Bóng đổ dưới chân tường
+      g.fillStyle(0x000000, 0.3);
+      g.fillRoundedRect(x0 + 4, y0 + 5 + faceH, ob.w, ob.h, 5);
+      // Mặt trước (khối nổi cao)
+      g.fillStyle(p.dark, 1);
+      g.fillRect(x0, y0 + ob.h - 1, ob.w, faceH);
+      g.fillStyle(0x000000, 0.28);
+      g.fillRect(x0, y0 + ob.h + faceH - 3, ob.w, 3);
+      // Cạnh phải tạo khối 3D
+      g.fillStyle(p.dark, 0.95);
+      g.fillRect(x0 + ob.w, y0 + 4, 4, ob.h + faceH - 4);
+      // Mặt trên sáng
+      g.fillStyle(p.top, 1);
+      g.fillRoundedRect(x0, y0, ob.w, ob.h, 4);
+      g.fillStyle(0xffffff, 0.1);
+      g.fillRect(x0 + 5, y0 + 3, ob.w - 10, 2);
+      // Rãnh gạch trên mặt tường
+      g.lineStyle(1, p.seam, 0.55);
+      for (let sx = x0 + 20; sx < x0 + ob.w - 6; sx += 22) {
+        g.lineBetween(sx, y0 + 4, sx, y0 + ob.h - 4);
+      }
+      g.lineStyle(1.5, p.edge, 0.9);
+      g.strokeRoundedRect(x0, y0, ob.w, ob.h, 4);
+    } else {
+      const scale = (ob.r * 2.5) / 8;
+      // Bóng đổ + đế nổi 2.5D
+      scene.add.ellipse(ob.x + 2, ob.y + ob.r * 0.46, ob.r * 2.3, ob.r * 0.88, 0x000000, 0.32).setDepth(5);
+      scene.add.ellipse(ob.x, ob.y + ob.r * 0.22, ob.r * 1.7, ob.r * 1.0, 0x151022, 0.5).setDepth(5);
+      scene.add.image(ob.x, ob.y - ob.r * 0.12, `prop-${ob.kind}`).setOrigin(0.5, 0.62).setScale(scale).setDepth(6);
+      scene.add.ellipse(ob.x, ob.y - ob.r * 0.62, ob.r * 1.25, ob.r * 0.45, 0xffffff, 0.07).setDepth(7);
+    }
   }
 }

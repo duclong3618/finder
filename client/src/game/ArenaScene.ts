@@ -381,7 +381,8 @@ export class ArenaScene extends Phaser.Scene {
     this.hud.add(hpLabel);
 
     // Đồng hồ
-    this.timerText = this.add.text(472, 6, '0.0s', textStyle(9, '#f3ecff')).setOrigin(1, 0);
+    // Đặt gần giữa trên để không bị nút toàn màn hình che ở góc phải.
+    this.timerText = this.add.text(356, 6, '0.0s', textStyle(9, '#f3ecff')).setOrigin(0.5, 0);
     this.hud.add(this.timerText);
 
     // Chỉ số vũ khí gọn ở góc trái
@@ -405,9 +406,12 @@ export class ArenaScene extends Phaser.Scene {
     const g = this.hudG;
     BTN_LAYOUT.forEach((b, i) => {
       const ult = i === 3;
-      g.fillStyle(ult ? 0x3a1f45 : 0x231b40, 0.5);
+      // Quầng tối mỏng dưới nút để chữ tên chiêu nổi rõ trên nền sân
+      g.fillStyle(0x0a0716, 0.35);
+      g.fillCircle(b.x, b.y + 1.5, b.r + 1.5);
+      g.fillStyle(ult ? 0x3a1f45 : i === 0 ? 0x2c2148 : 0x231b40, 0.7);
       g.fillCircle(b.x, b.y, b.r);
-      g.lineStyle(1.2, i === 0 ? 0xf0c45c : ult ? 0xff8ad8 : 0x8a78d6, 0.85);
+      g.lineStyle(1.6, i === 0 ? 0xf0c45c : ult ? 0xff8ad8 : 0x9a88e8, 0.95);
       g.strokeCircle(b.x, b.y, b.r);
     });
 
@@ -430,11 +434,11 @@ export class ArenaScene extends Phaser.Scene {
     // Nút đạo cụ: Né, Núp, Thuốc — nhỏ, ở góc trên phải. Offline dùng thử không tốn đạo cụ.
     ITEM_BTN_LAYOUT.forEach((b, i) => {
       const info = ITEM_INFO[ITEM_IDS[i]];
-      g.fillStyle(0x142234, 0.5);
+      g.fillStyle(0x142234, 0.68);
       g.fillCircle(b.x, b.y, b.r);
-      g.lineStyle(1.2, 0x5fd6ff, 0.8);
+      g.lineStyle(1.5, 0x5fd6ff, 0.9);
       g.strokeCircle(b.x, b.y, b.r);
-      const keyT = this.add.text(b.x, b.y, info.icon, textStyle(9, '#bfefff')).setOrigin(0.5);
+      const keyT = this.add.text(b.x, b.y, info.icon, textStyle(10, '#bfefff')).setOrigin(0.5);
       const nm = this.add.text(b.x, b.y + b.r + 2, info.name, textStyle(6, '#d9f6ff')).setOrigin(0.5, 0);
       const badge = this.add
         .text(b.x + b.r - 2, b.y - b.r + 2, '∞', textStyle(8, '#f0c45c'))
@@ -1143,7 +1147,7 @@ export class ArenaScene extends Phaser.Scene {
         this.cdG.fillStyle(0x0a0816, 0.55);
         this.cdG.slice(b.x, b.y, b.r - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false);
         this.cdG.fillPath();
-        this.cdTexts[i].setFontSize(i === 0 ? 9 : 8).setText(rem >= 1 ? rem.toFixed(0) : rem.toFixed(1));
+        this.cdTexts[i].setFontSize(i === 0 ? 11 : 9).setText(rem >= 1 ? rem.toFixed(0) : rem.toFixed(1));
       } else {
         const label = skillLabel(def.name);
         if (this.cdTexts[i].text !== label) {

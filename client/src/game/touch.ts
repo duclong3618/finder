@@ -5,21 +5,21 @@ export const VIEW_W = 480;
 export const VIEW_H = 270;
 
 /** Cần ảo mặc định (khi chưa chạm, cần nằm ở đây; khi chạm thì cần bám theo ngón tay). */
-export const JOY = { x: 54, y: 218, r: 30, knob: 11, max: 23 };
+export const JOY = { x: 56, y: 214, r: 34, knob: 13, max: 26 };
 
-/** [đòn thường, chiêu 2, chiêu 3, chiêu cuối] — cụm nhỏ gọn ở góc dưới phải. */
+/** [đòn thường, chiêu 2, chiêu 3, chiêu cuối] — nút to, tên chiêu rõ, không chồng nhau. */
 export const BTN_LAYOUT = [
-  { x: 448, y: 234, r: 22 },
-  { x: 402, y: 246, r: 17 },
-  { x: 456, y: 186, r: 17 },
-  { x: 398, y: 196, r: 19 },
+  { x: 438, y: 226, r: 28 },
+  { x: 392, y: 246, r: 20 },
+  { x: 444, y: 170, r: 20 },
+  { x: 386, y: 190, r: 21 },
 ];
 
 /** Ba nút đạo cụ: Né, Núp, Thuốc — hàng ngang nhỏ ở góc trên phải, không che giữa sân. */
 export const ITEM_BTN_LAYOUT = [
-  { x: 400, y: 64, r: 13 },
-  { x: 430, y: 64, r: 13 },
-  { x: 460, y: 64, r: 13 },
+  { x: 388, y: 64, r: 14 },
+  { x: 422, y: 64, r: 14 },
+  { x: 456, y: 64, r: 14 },
 ];
 
 export interface HitCircle {
@@ -82,7 +82,7 @@ export function skillLabel(name: string): string {
 /** Cỡ chữ tên chiêu cho nút chiêu thứ index (0 = đòn thường, 3 = chiêu cuối). */
 export function skillFontSize(index: number, label: string): number {
   const lines = label.split('\n');
-  if (index === 0) return lines.length > 1 ? 7 : 8;
   const longest = Math.max(...lines.map((l) => l.length));
-  return longest > 8 ? 5 : 6;
+  if (index === 0) return lines.length > 1 ? (longest > 11 ? 8 : 9) : longest > 5 ? 10 : 11;
+  return longest > 8 ? 6 : longest > 6 ? 7 : 8;
 }

@@ -1,15 +1,29 @@
-// Bản đồ sân đấu, vật cản và luật va chạm dùng chung cho offline + online.
+// Bản đồ sân đấu, vật cản (cây/đá/tinh thạch/tường) và luật va chạm dùng chung cho offline + online.
 import { clamp } from './weapon';
 
-export type MapId = 'arena' | 'forest' | 'lava';
+export type MapId = 'arena' | 'forest' | 'lava' | 'ruins' | 'maze';
 export type PropKind = 'tree' | 'rock' | 'crystal';
+export type WallTone = 'stone' | 'wood' | 'lava';
 
-export interface ObstacleDef {
+/** Vật cản tròn (cây, đá, tinh thạch). x, y là tâm; r là bán kính. */
+export interface PropObstacle {
+  kind: PropKind;
   x: number;
   y: number;
   r: number;
-  kind: PropKind;
 }
+
+/** Tường chữ nhật. x, y là tâm; w, h là chiều rộng và chiều cao. */
+export interface WallObstacle {
+  kind: 'wall';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tone?: WallTone;
+}
+
+export type ObstacleDef = PropObstacle | WallObstacle;
 
 export interface GameMapDef {
   id: MapId;
@@ -26,34 +40,73 @@ export const MAP_LIST: readonly GameMapDef[] = [
     id: 'arena',
     name: 'Sân Cổ',
     icon: '🏛',
-    blurb: 'Sàn đá rộng, không vật cản — đấu tay đôi thoáng.',
+    blurb: 'Sàn đá rộng, hai tường thấp trên dưới — đấu thoáng.',
     glow: 0x6f8cff,
-    obstacles: [],
+    obstacles: [
+      { kind: 'wall', x: 320, y: 94, w: 96, h: 28, tone: 'stone' },
+      { kind: 'wall', x: 320, y: 294, w: 96, h: 28, tone: 'stone' },
+    ],
   },
   {
     id: 'forest',
     name: 'Rừng Sương',
     icon: '🌲',
-    blurb: 'Cây và đá chắn giữa sân, dùng vật cản để né đòn.',
+    blurb: 'Cây, đá và hàng rào gỗ chắn sân — dùng vật cản né đòn.',
     glow: 0x4fe08a,
     obstacles: [
-      { x: 320, y: 106, r: 26, kind: 'tree' },
-      { x: 320, y: 254, r: 26, kind: 'tree' },
-      { x: 208, y: 120, r: 17, kind: 'rock' },
-      { x: 432, y: 240, r: 17, kind: 'rock' },
+      { kind: 'tree', x: 320, y: 104, r: 26 },
+      { kind: 'tree', x: 320, y: 256, r: 26 },
+      { kind: 'rock', x: 180, y: 128, r: 15 },
+      { kind: 'rock', x: 460, y: 232, r: 15 },
+      { kind: 'wall', x: 170, y: 290, w: 100, h: 22, tone: 'wood' },
+      { kind: 'wall', x: 470, y: 290, w: 100, h: 22, tone: 'wood' },
     ],
   },
   {
     id: 'lava',
     name: 'Hang Lửa',
     icon: '🔥',
-    blurb: 'Tinh thạch và đá đỏ giữa hang, sáng rực lửa.',
+    blurb: 'Tinh thạch, tường dung nham và đá đỏ giữa hang.',
     glow: 0xff8a4a,
     obstacles: [
-      { x: 320, y: 110, r: 24, kind: 'crystal' },
-      { x: 320, y: 250, r: 24, kind: 'crystal' },
-      { x: 228, y: 236, r: 16, kind: 'rock' },
-      { x: 412, y: 124, r: 16, kind: 'rock' },
+      { kind: 'crystal', x: 320, y: 108, r: 24 },
+      { kind: 'crystal', x: 320, y: 252, r: 24 },
+      { kind: 'rock', x: 200, y: 230, r: 15 },
+      { kind: 'rock', x: 440, y: 130, r: 15 },
+      { kind: 'wall', x: 140, y: 100, w: 80, h: 24, tone: 'lava' },
+      { kind: 'wall', x: 500, y: 100, w: 80, h: 24, tone: 'lava' },
+      { kind: 'wall', x: 320, y: 300, w: 150, h: 20, tone: 'lava' },
+    ],
+  },
+  {
+    id: 'ruins',
+    name: 'Thành Cổ',
+    icon: '🏯',
+    blurb: 'Hai tường dài chắn trên dưới, mở lối giữa và hai bên.',
+    glow: 0xf0b45c,
+    obstacles: [
+      { kind: 'wall', x: 320, y: 116, w: 190, h: 24, tone: 'stone' },
+      { kind: 'wall', x: 320, y: 244, w: 190, h: 24, tone: 'stone' },
+      { kind: 'rock', x: 120, y: 104, r: 16 },
+      { kind: 'rock', x: 520, y: 104, r: 16 },
+      { kind: 'rock', x: 120, y: 296, r: 16 },
+      { kind: 'rock', x: 520, y: 296, r: 16 },
+    ],
+  },
+  {
+    id: 'maze',
+    name: 'Mê Cung Đá',
+    icon: '🧱',
+    blurb: 'Tường xếp lệch tạo lối đi zíc zắc, khối giữa chặn đường thẳng.',
+    glow: 0x63d6e8,
+    obstacles: [
+      { kind: 'wall', x: 180, y: 104, w: 130, h: 22, tone: 'stone' },
+      { kind: 'wall', x: 360, y: 304, w: 150, h: 22, tone: 'stone' },
+      { kind: 'wall', x: 456, y: 110, w: 24, h: 84, tone: 'stone' },
+      { kind: 'wall', x: 210, y: 268, w: 24, h: 80, tone: 'stone' },
+      { kind: 'wall', x: 320, y: 212, w: 48, h: 48, tone: 'stone' },
+      { kind: 'rock', x: 320, y: 108, r: 14 },
+      { kind: 'rock', x: 500, y: 266, r: 16 },
     ],
   },
 ];
@@ -75,7 +128,7 @@ export interface Bounds {
   maxY: number;
 }
 
-/** Đẩy một hình tròn ra khỏi vật cản và giữ trong sân. */
+/** Đẩy một hình tròn ra khỏi vật cản (tròn hoặc tường chữ nhật) và giữ trong sân. */
 export function resolveCircle(
   x: number,
   y: number,
@@ -86,6 +139,33 @@ export function resolveCircle(
   let nx = clamp(x, bounds.minX, bounds.maxX);
   let ny = clamp(y, bounds.minY, bounds.maxY);
   for (const ob of obstacles) {
+    if (ob.kind === 'wall') {
+      const hw = ob.w / 2;
+      const hh = ob.h / 2;
+      const cx = clamp(nx, ob.x - hw, ob.x + hw);
+      const cy = clamp(ny, ob.y - hh, ob.y + hh);
+      let dx = nx - cx;
+      let dy = ny - cy;
+      const d = Math.hypot(dx, dy);
+      if (d >= radius) continue;
+      if (d > 0.001) {
+        // Đang ở ngoài nhưng chạm tường: đẩy ra theo pháp tuyến.
+        nx = cx + (dx / d) * radius;
+        ny = cy + (dy / d) * radius;
+      } else {
+        // Tâm nằm trong tường: đẩy ra cạnh gần nhất.
+        const left = nx - (ob.x - hw);
+        const right = ob.x + hw - nx;
+        const top = ny - (ob.y - hh);
+        const bottom = ob.y + hh - ny;
+        const min = Math.min(left, right, top, bottom);
+        if (min === left) nx = ob.x - hw - radius;
+        else if (min === right) nx = ob.x + hw + radius;
+        else if (min === top) ny = ob.y - hh - radius;
+        else ny = ob.y + hh + radius;
+      }
+      continue;
+    }
     const dx = nx - ob.x;
     const dy = ny - ob.y;
     const min = ob.r + radius;
@@ -114,6 +194,40 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
   return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
+/** Đoạn thẳng có cắt hình chữ nhật không (kiểm tra theo trục, đã nới pad). */
+function segRect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let t0 = 0;
+  let t1 = 1;
+  const axes: [number, number, number, number][] = [
+    [ax, dx, minX, maxX],
+    [ay, dy, minY, maxY],
+  ];
+  for (const [p, d, lo, hi] of axes) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < lo || p > hi) return false;
+      continue;
+    }
+    let a = (lo - p) / d;
+    let b = (hi - p) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
 /** Đoạn thẳng có cắt qua vật cản nào không (dùng cho tên bay). */
 export function segmentHitsObstacle(
   ax: number,
@@ -124,6 +238,23 @@ export function segmentHitsObstacle(
   obstacles: readonly ObstacleDef[],
 ): boolean {
   for (const ob of obstacles) {
+    if (ob.kind === 'wall') {
+      if (
+        segRect(
+          ax,
+          ay,
+          bx,
+          by,
+          ob.x - ob.w / 2 - pad,
+          ob.y - ob.h / 2 - pad,
+          ob.x + ob.w / 2 + pad,
+          ob.y + ob.h / 2 + pad,
+        )
+      ) {
+        return true;
+      }
+      continue;
+    }
     if (segDist(ob.x, ob.y, ax, ay, bx, by) <= ob.r + pad) return true;
   }
   return false;
