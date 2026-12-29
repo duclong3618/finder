@@ -1,7 +1,7 @@
-# Giữ nguyên tên service "arcana-duel" để URL Render hiện tại không đổi.
+# Tên riêng cho game Sân Đấu 4 Nút, không dùng chung với dịch vụ "arcana-duel" cũ.
 services:
   - type: web
-    name: arcana-duel
+    name: san-dau-4-nut
     runtime: docker
     plan: free
     healthCheckPath: /health

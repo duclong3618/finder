@@ -129,9 +129,9 @@ Vercel chỉ chạy được phần web tĩnh. Phòng online dùng WebSocket gi�
 
 Không đặt `VITE_SERVER_URL` thì game tự gọi cùng tên miền như cũ (dùng khi chạy chung một máy chủ). Link mời vẫn trỏ về tên miền đang mở game (Vercel).
 
-## Triển khai (giữ nguyên URL Render)
+## Triển khai (máy chủ trên Render)
 
-`render.yaml` vẫn dùng service `arcana-duel` (Docker, gói free, kiểm tra `/health`), nên khi đẩy mã mới lên nhánh `main`, Render build lại và URL cũ phục vụ game mới.
+`render.yaml` tạo service `san-dau-4-nut` (Docker, gói free, kiểm tra `/health`). Bấm nút Blueprint `https://render.com/deploy?repo=https://github.com/duclong3618/finder` để tạo service, sau đó lấy URL HTTPS dạng `https://san-dau-4-nut.onrender.com`. Khi đẩy mã mới lên nhánh `main`, Render tự build lại.
 
 ```bash
 docker compose up -d --build
