@@ -15,3 +15,8 @@ ui_shots/
 # Bản chụp mã nguồn người dùng thả vào, đã gộp vào client/src
 client/src-them-loai/
 client/src-them-loai.zip
+
+.vercel
+
+# Thư mục CLI Vercel tạo khi deploy
+.vercel/
