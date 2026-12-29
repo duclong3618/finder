@@ -25,7 +25,7 @@
             <h1 class="title">COMBAT <span>MASTER</span></h1>
             <button id="btn-help" class="btn small ghost" title="Cách chơi">? Cách chơi</button>
           </header>
-          <p class="subtitle">Vẽ vũ khí · 4 nút điều khiển · 7 loại vũ khí · chiêu cuối · 1v1</p>
+          <p class="subtitle">Vẽ vũ khí · 4 nút điều khiển · 7 loại vũ khí · chiêu cuối · 1v1 &amp; 2v2 · núp bụi cỏ</p>
           <div class="profile-bar" id="profile-bar"></div>
           <div class="kind-picker" id="kind-picker"></div>
           <div class="panel-box kind-detail" id="kind-detail"></div>
@@ -34,12 +34,13 @@
             <div class="map-picker" id="map-picker"></div>
           </div>
           <div class="lobby-actions">
-            <button id="btn-online" class="btn primary big">🌐 Đấu online 1v1</button>
+            <button id="btn-online" class="btn primary big">🌐 Đấu online 1v1 / 2v2</button>
             <button id="btn-start" class="btn big">⚔ Chơi thử offline</button>
             <button id="btn-shop" class="btn big">🛒 Cửa hàng</button>
           </div>
           <p class="foot-note">
-            Online: tạo phòng, gửi mã / link / mã QR cho bạn bè. Offline: tập với hình nộm.<br />
+            Online: tạo phòng, gửi mã / link / mã QR cho bạn bè. Đấu 1v1 (2 người) hoặc 2v2 (4 người).<br />
+            Vào bụi cỏ để ẩn thân; ra chiêu trong bụi thì hiện hình. Offline: tập với hình nộm.<br />
             Điện thoại: chạm nửa trái để đi, nút chiêu và đạo cụ ở nửa phải. Máy tính: WASD + J K L U,
             đạo cụ Z X C.
           </p>
@@ -68,7 +69,7 @@
         <div class="online-wrap">
           <header class="online-head">
             <button id="btn-online-back" class="btn small">‹ Về sảnh</button>
-            <h2>Đấu online 1v1</h2>
+            <h2>Đấu online 1v1 / 2v2</h2>
             <span class="head-spacer"></span>
           </header>
           <div class="online-grid">
@@ -83,7 +84,7 @@
                 spellcheck="false"
               />
               <h3>Tạo phòng mới</h3>
-              <p class="hint">Bạn là chủ phòng. Nhận mã phòng, link mời và mã QR để gửi bạn bè.</p>
+              <p class="hint">Bạn là chủ phòng. Phòng nhận 2 người (1v1) hoặc 4 người (2v2: đội Xanh gồm ghế 1 và 3, đội Đỏ gồm ghế 2 và 4). Nhận mã phòng, link mời và mã QR để gửi bạn bè.</p>
               <button id="btn-create-room" class="btn primary big">Tạo phòng</button>
             </div>
             <div class="panel-box">
@@ -258,6 +259,10 @@
               <b>Nửa phải:</b> nút to nhất là đòn thường; ba nút còn lại là chiêu 2, chiêu 3 và chiêu
               cuối. Hàng nút phía trên là 3 đạo cụ: Né, Núp, Thuốc.
             </p>
+            <p>
+              <b>Núp bụi:</b> đứng vào bụi cỏ là ẩn với đối thủ. Ra chiêu hoặc bấm đạo cụ Né/Thuốc
+              trong bụi thì hiện hình. Đối thủ trong bụi không bị tự nhắm.
+            </p>
           </section>
           <section>
             <h4>🎮 Máy tính</h4>
@@ -297,8 +302,8 @@
             </p>
             <p>Đạo cụ mang tối đa mỗi trận: <span id="help-carry">Né 1 · Núp 1 · Thuốc 2</span>.</p>
             <p>
-              Chế độ khác ở sảnh: <b>Đánh quái</b> (chọn nghề, vũ khí, sống qua các đợt quái) và
-              <b>Xếp hạng</b> (lưu thành tích trên máy).
+              Đấu online: phòng 2 người là <b>1v1</b>, phòng 4 người là <b>2v2</b> (ghế chẵn đội
+              Xanh, ghế lẻ đội Đỏ). Hết giờ thì đội còn nhiều máu hơn thắng.
             </p>
           </section>
         </div>

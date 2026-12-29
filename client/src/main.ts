@@ -32,6 +32,7 @@ import {
 import {
   normalizeCode,
   packWeaponRgba,
+  teamOfSeat,
   unpackWeaponRgba,
   type EndMsg,
   type LobbyMsg,
@@ -395,6 +396,7 @@ function startPvp(start: StartMsg, snap: SnapMsg | null): void {
   pvpAwarded = false;
   // Số đạo cụ thực sự mang vào trận (máy chủ đã kẹp theo giới hạn mỗi trận).
   const mineInit = start.players.find((p) => p.id === session.sessionId);
+  myTeam = teamOfSeat(mineInit?.seat ?? 0);
   const carried = normalizeItemCounts(mineInit?.items);
   const data: PvpSceneData = {
     session,
@@ -417,13 +419,24 @@ function startPvp(start: StartMsg, snap: SnapMsg | null): void {
 }
 
 let pvpAwarded = false;
+let myTeam = 0;
 
 function showPvpEnd(e: EndMsg): void {
   const myId = session.sessionId;
-  const outcome: MatchOutcome = e.winnerId === null ? 'draw' : e.winnerId === myId ? 'win' : 'lose';
+  const winnerTeam = e.winnerTeam ?? null;
+  const outcome: MatchOutcome =
+    winnerTeam === null
+      ? e.winnerId === null
+        ? 'draw'
+        : e.winnerId === myId
+          ? 'win'
+          : 'lose'
+      : winnerTeam === myTeam
+        ? 'win'
+        : 'lose';
   $('pvp-result-title').textContent = outcome === 'draw' ? 'Hòa!' : outcome === 'win' ? 'Thắng!' : 'Thua!';
   const reason =
-    e.reason === 'time' ? 'Hết giờ' : e.reason === 'forfeit' ? 'Đối thủ rời phòng' : 'Hạ đối thủ';
+    e.reason === 'time' ? 'Hết giờ' : e.reason === 'forfeit' ? 'Có người rời phòng' : 'Hạ hết đối thủ';
   let line = `${reason} · ${e.timeSec.toFixed(1)} giây`;
   if (!pvpAwarded) {
     pvpAwarded = true;
@@ -592,14 +605,14 @@ function renderRoom(): void {
 
   const host = $('room-players');
   host.innerHTML = '';
-  for (const seat of [0, 1]) {
+  for (const seat of [0, 1, 2, 3]) {
     const p = lobby.players.find((x) => x.seat === seat) ?? null;
     const slot = document.createElement('div');
     slot.className = 'player-slot';
+    const teamName = teamOfSeat(seat) === 0 ? 'Đội Xanh' : 'Đội Đỏ';
     if (!p) {
       slot.classList.add('empty');
-      slot.innerHTML =
-        '<div class="slot-empty">Đang chờ người chơi thứ 2…<br /><span>Gửi mã phòng, link hoặc mã QR cho bạn bè.</span></div>';
+      slot.innerHTML = `<div class="slot-empty">${teamName} · chỗ trống<br /><span>Người thứ ${seat + 1}. Đủ 2 người (1v1) hoặc 4 người (2v2) là đấu được.</span></div>`;
     } else {
       const isMe = p.id === session.sessionId;
       if (isMe) slot.classList.add('me');
@@ -607,6 +620,10 @@ function renderRoom(): void {
       head.className = 'slot-head';
       const nm = document.createElement('b');
       nm.textContent = p.name + (isMe ? ' (bạn)' : '');
+      const teamTag = document.createElement('span');
+      teamTag.className = 'tag ' + (teamOfSeat(seat) === 0 ? 'team0' : 'team1');
+      teamTag.textContent = teamName;
+      head.appendChild(teamTag);
       head.appendChild(nm);
       const lvTag = document.createElement('span');
       lvTag.className = 'tag lv';
@@ -653,7 +670,7 @@ function renderRoom(): void {
   }
 
   const me = myPlayer();
-  const other = lobby.players.find((p) => p.id !== session.sessionId) ?? null;
+  const others = lobby.players.filter((p) => p.id !== session.sessionId);
   const isHost = lobby.hostId === session.sessionId;
 
   const readyBtn = buttonEl('btn-room-ready');
@@ -662,22 +679,21 @@ function renderRoom(): void {
 
   const startBtn = buttonEl('btn-room-start');
   startBtn.style.display = isHost ? '' : 'none';
-  const canStart =
-    lobby.phase === 'lobby' &&
-    !!other &&
-    other.connected &&
+  const countOk = others.length === 1 || others.length === 3;
+  const allReady =
     !!me?.weapon &&
     !!me.ready &&
-    !!other.weapon &&
-    other.ready;
+    others.every((o) => o.connected && !!o.weapon && o.ready);
+  const canStart = lobby.phase === 'lobby' && countOk && allReady;
   startBtn.disabled = !canStart;
 
   let status = '';
   if (lobby.phase === 'ended') status = 'Trận đấu đã kết thúc.';
-  else if (!other) status = 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ.';
-  else if (!other.connected) status = 'Đối thủ đang mất kết nối, chờ chút…';
-  else if (!me?.weapon || !other.weapon) status = 'Mỗi người cần vẽ vũ khí trước khi đấu.';
-  else if (!me.ready || !other.ready) status = 'Cả hai bấm Sẵn sàng để chủ phòng bắt đầu.';
+  else if (others.length === 0) status = 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ. Đấu được 1v1 (2 người) hoặc 2v2 (4 người).';
+  else if (others.length === 2) status = 'Có 3 người. Cần thêm 1 người nữa để đấu 2v2.';
+  else if (others.some((o) => !o.connected)) status = 'Có người đang mất kết nối, chờ chút…';
+  else if (!me?.weapon || others.some((o) => !o.weapon)) status = 'Mỗi người cần vẽ vũ khí trước khi đấu.';
+  else if (!me.ready || others.some((o) => !o.ready)) status = 'Mọi người bấm Sẵn sàng để chủ phòng bắt đầu.';
   else status = isHost ? 'Đủ điều kiện! Bấm "Bắt đầu trận".' : 'Đang chờ chủ phòng bắt đầu…';
   $('room-status').textContent = status;
   const carried = carryItems(profile.items);
@@ -718,7 +734,7 @@ function makeMapCard(map: (typeof MAP_LIST)[number], active: boolean, disabled: 
     `<span class="map-info">` +
     `<b class="map-name">${map.name}</b>` +
     `<span class="map-blurb">${map.blurb}</span>` +
-    `<span class="map-tag">${map.obstacles.length ? `🪨 ${map.obstacles.length} vật cản` : '✨ Trống'}</span>` +
+    `<span class="map-tag">${map.obstacles.length ? `🪨 ${map.obstacles.length} vật cản` : '✨ Trống'}${map.bushes.length ? ` · 🌿 ${map.bushes.length} bụi cỏ` : ''}</span>` +
     `</span>`;
   btn.addEventListener('click', onClick);
   return btn;

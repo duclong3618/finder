@@ -19,6 +19,8 @@ import {
   ARENA_H,
   ARENA_W,
   MATCH_TIME,
+  PVP_SPAWN,
+  teamOfSeat,
   unpackWeaponRgba,
   WEAPON_PIXELS,
   type EndMsg,
@@ -37,6 +39,7 @@ import {
 } from '../../../shared/maps';
 import type { OnlineSession } from '../net/online';
 import {
+  drawMapBushes,
   drawMapProps,
   makeBannerTexture,
   makeFlameTextures,
@@ -124,6 +127,10 @@ interface Fighter {
   flash: number;
   afterT: number;
   hidden: boolean;
+  /** Đang núp trong bụi cỏ (ẩn với đối thủ). */
+  bushHidden: boolean;
+  /** 0 = đội Xanh, 1 = đội Đỏ. */
+  team: number;
   invuln: boolean;
   items: ItemCounts;
   itemCds: ItemCounts;
@@ -144,6 +151,7 @@ export class PvpScene extends Phaser.Scene {
   private itemCountTexts: Phaser.GameObjects.Text[] = [];
   private fighters: Fighter[] = [];
   private mySeat = 0;
+  private myTeam = 0;
   private myStats!: WeaponStats;
   private myKind: WeaponKind = 'sword';
   private kit: SkillDef[] = [];
@@ -273,8 +281,9 @@ export class PvpScene extends Phaser.Scene {
       });
     });
 
-    // Vật cản của bản đồ
+    // Vật cản của bản đồ + bụi cỏ để núp
     drawMapProps(this, this.mapId);
+    drawMapBushes(this, this.mapId);
 
     // Hạt lửa than bay lên khắp sân
     this.add
@@ -296,12 +305,15 @@ export class PvpScene extends Phaser.Scene {
     const players = [...this.start.players].sort((a, b) => a.seat - b.seat);
     const me = players.find((p) => p.id === this.session.sessionId) ?? players[0];
     this.mySeat = me.seat;
+    this.myTeam = teamOfSeat(me.seat);
     this.myStats = me.stats;
     this.myKind = me.weapon.kind;
     this.kit = skillKit(this.myKind);
     this.arrows = [];
-    this.myName = me.name;
-    this.oppName = players.find((p) => p.seat !== me.seat)?.name ?? 'Đối thủ';
+    const mates = players.filter((p) => p.seat !== me.seat && teamOfSeat(p.seat) === this.myTeam);
+    const foes = players.filter((p) => teamOfSeat(p.seat) !== this.myTeam);
+    this.myName = [me.name, ...mates.map((m) => m.name)].join(' + ');
+    this.oppName = foes.map((p) => p.name).join(' + ') || 'Đối thủ';
 
     for (const init of players) this.buildFighter(init);
 
@@ -377,7 +389,7 @@ export class PvpScene extends Phaser.Scene {
     const shadow = this.add.image(0, -1, 'shadow').setScale(1.05, 0.8);
     const ring = this.add
       .image(0, 1, 'ring')
-      .setTint(seat === this.mySeat ? 0x3ec6b3 : 0xe2574c)
+      .setTint(teamOfSeat(seat) === this.myTeam ? 0x3ec6b3 : 0xe2574c)
       .setAlpha(0.85);
     const body = this.add.image(0, 0, 'hero0').setOrigin(0.5, 1);
     c.add([shadow, ring, body]);
@@ -389,18 +401,18 @@ export class PvpScene extends Phaser.Scene {
     const targetLen = Math.max(12, init.stats.range - 6);
     weapon.setScale(clamp(targetLen / Math.max(1, init.weapon.lengthPx), 0.18, 2.6));
 
-    const sx = seat === 0 ? 130 : 510;
+    const spawn = PVP_SPAWN[seat] ?? PVP_SPAWN[0];
     this.fighters[seat] = {
       init,
       c,
       body,
       weapon,
-      x: sx,
-      y: 200,
-      aim: seat === 0 ? 0 : Math.PI,
-      tx: sx,
-      ty: 200,
-      taim: seat === 0 ? 0 : Math.PI,
+      x: spawn.x,
+      y: spawn.y,
+      aim: spawn.aim,
+      tx: spawn.x,
+      ty: spawn.y,
+      taim: spawn.aim,
       hp: init.hp,
       cds: [0, 0, 0, 0],
       dashing: false,
@@ -412,6 +424,8 @@ export class PvpScene extends Phaser.Scene {
       flash: 0,
       afterT: 0,
       hidden: false,
+      bushHidden: false,
+      team: teamOfSeat(seat),
       invuln: false,
       items: { ...init.items },
       itemCds: { dodge: 0, hide: 0, potion: 0 },
@@ -431,10 +445,10 @@ export class PvpScene extends Phaser.Scene {
     this.hud.add([this.hudG, this.hpG]);
 
     const left = this.add
-      .text(12, 5, `BẠN · ${this.truncate(this.myName, 10)}`, textStyle(8, '#3ec6b3'))
+      .text(12, 5, `BẠN · ${this.truncate(this.myName, 16)}`, textStyle(8, '#3ec6b3'))
       .setOrigin(0, 0);
     const right = this.add
-      .text(468, 5, this.truncate(this.oppName, 12), textStyle(8, '#ff8a80'))
+      .text(468, 5, this.truncate(this.oppName, 18), textStyle(8, '#ff8a80'))
       .setOrigin(1, 0);
     this.timerText = this.add.text(240, 5, '2:00', textStyle(10, '#f0c45c')).setOrigin(0.5, 0);
     this.hud.add([left, right, this.timerText]);
@@ -687,6 +701,7 @@ export class PvpScene extends Phaser.Scene {
       f.dashing = p[7] === 1;
       f.cds[3] = p[9] ?? 0;
       f.hidden = p[10] === 1;
+      f.bushHidden = p[18] === 1;
       f.invuln = p[11] === 1;
       f.items.dodge = p[12] ?? 0;
       f.items.hide = p[13] ?? 0;
@@ -871,12 +886,21 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private updateCamera(dt: number): void {
-    const a = this.fighters[0];
-    const b = this.fighters[1];
-    if (!a || !b) return;
+    const list = this.fighters.filter((f): f is Fighter => !!f);
+    if (!list.length) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const f of list) {
+      minX = Math.min(minX, f.x);
+      maxX = Math.max(maxX, f.x);
+      minY = Math.min(minY, f.y);
+      maxY = Math.max(maxY, f.y);
+    }
     const cam = this.cameras.main;
-    const tx = clamp((a.x + b.x) / 2 - VIEW_W / 2, 0, ARENA_W - VIEW_W);
-    const ty = clamp((a.y + b.y) / 2 - VIEW_H / 2, 0, ARENA_H - VIEW_H);
+    const tx = clamp((minX + maxX) / 2 - VIEW_W / 2, 0, ARENA_W - VIEW_W);
+    const ty = clamp((minY + maxY) / 2 - VIEW_H / 2, 0, ARENA_H - VIEW_H);
     const t = Math.min(1, dt * 6);
     cam.scrollX += (tx - cam.scrollX) * t;
     cam.scrollY += (ty - cam.scrollY) * t;
@@ -939,18 +963,22 @@ export class PvpScene extends Phaser.Scene {
     }
     f.weapon.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
 
-    // Ẩn mình: gần như tàng hình với đối thủ; bất tử khi né: nhấp nháy.
+    // Ẩn mình: gần như tàng hình với đối thủ; núp bụi: đối thủ không thấy, đồng đội thấy mờ.
+    const isAlly = f.team === this.myTeam;
     let alpha = 1;
-    if (f.hidden) alpha = f.init.seat === this.mySeat ? 0.55 : 0.14;
+    if (f.hidden) alpha = isAlly ? 0.55 : 0.14;
+    else if (f.bushHidden) alpha = f.init.seat === this.mySeat ? 0.65 : isAlly ? 0.5 : 0;
     else if (f.invuln) alpha = 0.6 + 0.35 * Math.sin(this.matchTime * 45);
-    f.c.setAlpha(alpha);
-    f.weapon.setAlpha(alpha);
+    const visible = alpha > 0.01;
+    f.c.setAlpha(alpha).setVisible(visible);
+    f.weapon.setAlpha(alpha).setVisible(visible);
   }
 
   private updateHud(): void {
     this.hpG.clear();
     const mine = this.fighter(this.mySeat);
-    const opp = this.fighters.find((f) => f.init.seat !== this.mySeat);
+    const allies = this.fighters.filter((f) => !!f && f.init.seat !== this.mySeat && f.team === this.myTeam);
+    const foes = this.fighters.filter((f) => !!f && f.team !== this.myTeam);
 
     const drawBar = (x: number, y: number, w: number, h: number, hp: number, maxHp: number, flip: boolean): void => {
       this.hpG.fillStyle(0x120e24, 0.85);
@@ -966,7 +994,11 @@ export class PvpScene extends Phaser.Scene {
       }
     };
     if (mine) drawBar(12, 19, 196, 10, mine.hp, mine.init.maxHp, false);
-    if (opp) drawBar(272, 19, 196, 10, opp.hp, opp.init.maxHp, true);
+    allies.forEach((f, i) => drawBar(12, 33 + i * 10, 150, 7, f.hp, f.init.maxHp, false));
+    foes.forEach((f, i) => {
+      if (i === 0) drawBar(272, 19, 196, 10, f.hp, f.init.maxHp, true);
+      else drawBar(318, 33 + (i - 1) * 10, 150, 7, f.hp, f.init.maxHp, true);
+    });
 
     const remain = Math.max(0, MATCH_TIME - this.matchTime);
     const mm = Math.floor(remain / 60);

@@ -13,11 +13,24 @@ export const ARENA_W = 640;
 export const ARENA_H = 360;
 export const PVP_BOUNDS = { minX: 28, maxX: 612, minY: 62, maxY: 336 } as const;
 
-/** Vị trí xuất phát theo ghế (0 = trái, 1 = phải) và hướng nhìn ban đầu. */
+/** Vị trí xuất phát theo ghế và hướng nhìn ban đầu. Ghế chẵn = đội Xanh, ghế lẻ = đội Đỏ. */
 export const PVP_SPAWN: readonly { x: number; y: number; aim: number }[] = [
   { x: 130, y: 200, aim: 0 },
   { x: 510, y: 200, aim: Math.PI },
+  { x: 130, y: 292, aim: 0 },
+  { x: 510, y: 292, aim: Math.PI },
 ];
+
+/** Số ghế tối đa trong phòng (1v1 = 2 ghế, 2v2 = 4 ghế). */
+export const MAX_SEATS = 4;
+
+/** Đội của một ghế: 0 = Xanh, 1 = Đỏ. */
+export function teamOfSeat(seat: number): number {
+  return seat % 2;
+}
+
+/** Sau khi ra chiêu trong bụi, người chơi hiện hình bao lâu (giây). */
+export const BUSH_EXPOSE_SEC = 1.5;
 
 export const MATCH_TIME = 120;
 export const TICK_MS = 1000 / 30;
@@ -169,9 +182,11 @@ export interface StartMsg {
 
 /**
  * Mỗi ghế: [x, y, góc nhìn, máu, hồi chiêu 0, 1, 2, đang lướt (0/1), đang xoáy (0/1), hồi chiêu chiêu cuối,
- *   đang ẩn mình (0/1), đang bất tử (0/1), còn Né, còn Núp, còn Thuốc, hồi Né, hồi Núp, hồi Thuốc].
+ *   đang ẩn mình (0/1), đang bất tử (0/1), còn Né, còn Núp, còn Thuốc, hồi Né, hồi Núp, hồi Thuốc,
+ *   đang núp bụi (0/1)].
  */
 export type SeatSnap = [
+  number,
   number,
   number,
   number,
@@ -232,6 +247,8 @@ export type EndReason = 'ko' | 'time' | 'forfeit';
 
 export interface EndMsg {
   winnerId: string | null;
+  /** Đội thắng (0 = Xanh, 1 = Đỏ), null nếu hòa. */
+  winnerTeam: number | null;
   reason: EndReason;
   timeSec: number;
 }

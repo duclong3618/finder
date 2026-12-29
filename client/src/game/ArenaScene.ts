@@ -31,6 +31,7 @@ import {
   type ObstacleDef,
 } from '../../../shared/maps';
 import {
+  drawMapBushes,
   drawMapProps,
   makeBannerTexture,
   makeDummyTexture,
@@ -273,8 +274,9 @@ export class ArenaScene extends Phaser.Scene {
       this.wobbleFlame(px, py - 28, i);
     });
 
-    // Vật cản của bản đồ
+    // Vật cản của bản đồ + bụi cỏ để núp
     drawMapProps(this, this.mapId);
+    drawMapBushes(this, this.mapId);
 
     // Hình nộm
     this.dummyC = this.add.container(this.dummy.x, this.dummy.y).setDepth(10);

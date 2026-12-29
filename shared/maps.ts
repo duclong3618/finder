@@ -25,6 +25,13 @@ export interface WallObstacle {
 
 export type ObstacleDef = PropObstacle | WallObstacle;
 
+/** Bụi cỏ: vào trong thì ẩn thân với đối thủ. x, y là tâm; r là bán kính. */
+export interface BushDef {
+  x: number;
+  y: number;
+  r: number;
+}
+
 export interface GameMapDef {
   id: MapId;
   name: string;
@@ -33,6 +40,8 @@ export interface GameMapDef {
   /** Màu quầng sáng chủ đạo của sân. */
   glow: number;
   obstacles: ObstacleDef[];
+  /** Bụi cỏ để núp. */
+  bushes: BushDef[];
 }
 
 export const MAP_LIST: readonly GameMapDef[] = [
@@ -45,6 +54,11 @@ export const MAP_LIST: readonly GameMapDef[] = [
     obstacles: [
       { kind: 'wall', x: 320, y: 94, w: 96, h: 28, tone: 'stone' },
       { kind: 'wall', x: 320, y: 294, w: 96, h: 28, tone: 'stone' },
+    ],
+    bushes: [
+      { x: 220, y: 170, r: 38 },
+      { x: 420, y: 170, r: 38 },
+      { x: 320, y: 250, r: 36 },
     ],
   },
   {
@@ -60,6 +74,11 @@ export const MAP_LIST: readonly GameMapDef[] = [
       { kind: 'rock', x: 460, y: 232, r: 15 },
       { kind: 'wall', x: 170, y: 290, w: 100, h: 22, tone: 'wood' },
       { kind: 'wall', x: 470, y: 290, w: 100, h: 22, tone: 'wood' },
+    ],
+    bushes: [
+      { x: 235, y: 195, r: 36 },
+      { x: 405, y: 195, r: 36 },
+      { x: 320, y: 298, r: 30 },
     ],
   },
   {
@@ -77,6 +96,12 @@ export const MAP_LIST: readonly GameMapDef[] = [
       { kind: 'wall', x: 500, y: 100, w: 80, h: 24, tone: 'lava' },
       { kind: 'wall', x: 320, y: 300, w: 150, h: 20, tone: 'lava' },
     ],
+    bushes: [
+      { x: 250, y: 180, r: 36 },
+      { x: 390, y: 180, r: 36 },
+      { x: 150, y: 250, r: 32 },
+      { x: 490, y: 250, r: 32 },
+    ],
   },
   {
     id: 'ruins',
@@ -91,6 +116,11 @@ export const MAP_LIST: readonly GameMapDef[] = [
       { kind: 'rock', x: 520, y: 104, r: 16 },
       { kind: 'rock', x: 120, y: 296, r: 16 },
       { kind: 'rock', x: 520, y: 296, r: 16 },
+    ],
+    bushes: [
+      { x: 230, y: 200, r: 36 },
+      { x: 410, y: 200, r: 36 },
+      { x: 320, y: 300, r: 32 },
     ],
   },
   {
@@ -108,6 +138,12 @@ export const MAP_LIST: readonly GameMapDef[] = [
       { kind: 'rock', x: 320, y: 108, r: 14 },
       { kind: 'rock', x: 500, y: 266, r: 16 },
     ],
+    bushes: [
+      { x: 130, y: 180, r: 34 },
+      { x: 520, y: 240, r: 34 },
+      { x: 320, y: 150, r: 32 },
+      { x: 390, y: 300, r: 30 },
+    ],
   },
 ];
 
@@ -119,6 +155,14 @@ export function normalizeMapId(raw: unknown): MapId {
 
 export function getMap(id: unknown): GameMapDef {
   return MAP_LIST.find((m) => m.id === id) ?? MAP_LIST[0];
+}
+
+/** Tâm người chơi (x, y) có nằm trong bụi cỏ không. */
+export function inBush(x: number, y: number, bushes: readonly BushDef[]): boolean {
+  for (const b of bushes) {
+    if (Math.hypot(x - b.x, y - b.y) <= b.r - 4) return true;
+  }
+  return false;
 }
 
 export interface Bounds {

@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_MAP_ID,
   getMap,
+  inBush,
   normalizeMapId,
   resolveCircle,
   segmentHitsObstacle,
@@ -28,6 +29,9 @@ import {
   PVP_BOUNDS,
   PVP_SPAWN,
   MATCH_TIME,
+  BUSH_EXPOSE_SEC,
+  MAX_SEATS,
+  teamOfSeat,
   distToSegment,
   hitCone,
   nextAim,
@@ -88,6 +92,10 @@ interface SimPlayer {
   itemCds: Record<ItemId, number>;
   /** Thời gian còn ẩn mình (giây). */
   hidden: number;
+  /** Thời gian còn hiện hình sau khi ra chiêu trong bụi (giây). */
+  expose: number;
+  /** Đang núp trong bụi cỏ (ẩn với đối thủ). */
+  bushHidden: boolean;
   /** Thời gian còn bất tử do lộn né (giây). */
   invuln: number;
   x: number;
@@ -153,7 +161,7 @@ function round(v: number, step: number): number {
 }
 
 /**
- * Phòng đấu 1v1: tối đa 2 người.
+ * Phòng đấu: 1v1 (2 người) hoặc 2v2 (4 người). Ghế chẵn = đội Xanh, ghế lẻ = đội Đỏ.
  * Máy chủ quyết định vị trí, sát thương và hồi chiêu; máy người chơi chỉ gửi thao tác.
  */
 export class DuelRoom extends Room {
@@ -162,15 +170,15 @@ export class DuelRoom extends Room {
   private phase: Phase = 'lobby';
   private mapId: MapId = DEFAULT_MAP_ID;
   private players = new Map<string, RoomPlayer>();
-  /** Theo ghế: [ghế 0, ghế 1]. */
-  private sim: (SimPlayer | null)[] = [null, null];
+  /** Theo ghế (0..MAX_SEATS-1). */
+  private sim: (SimPlayer | null)[] = new Array(MAX_SEATS).fill(null);
   private projs: Proj[] = [];
   private rains: Rain[] = [];
   private matchTime = 0;
   private lastEnd: EndMsg | null = null;
 
   onCreate(): void {
-    this.maxClients = 2;
+    this.maxClients = MAX_SEATS;
     this.code = makeRoomCode();
     registerRoomCode(this.code, this.roomId);
     this.setTimestep((dt) => this.tick(dt), TICK_MS);
@@ -239,7 +247,7 @@ export class DuelRoom extends Room {
 
   /** Gửi trạng thái phòng hiện tại cho một người chơi (lúc vào lại / đồng bộ). */
   private sendStateTo(client: Client): void {
-    if (this.phase === 'playing' && this.sim[0] && this.sim[1]) {
+    if (this.phase === 'playing' && this.sim.some((s) => !!s)) {
       const msg: ResumeMsg = { start: this.startPayload(), snap: this.snapPayload() };
       client.send('resume', msg);
     } else {
@@ -257,8 +265,14 @@ export class DuelRoom extends Room {
     const rest = [...this.players.values()];
     if (this.hostId === client.sessionId) this.hostId = rest[0]?.id ?? '';
     if (this.phase === 'playing') {
-      const other = rest.find((x) => x.seat !== p.seat) ?? rest[0] ?? null;
-      this.endMatch(other?.id ?? null, 'forfeit');
+      const team = teamOfSeat(p.seat);
+      const mate = rest.find((x) => teamOfSeat(x.seat) === team) ?? null;
+      if (mate) {
+        // 2v2: đồng đội còn ở lại thì trận tiếp tục.
+        return;
+      }
+      const winners = rest.filter((x) => teamOfSeat(x.seat) !== team);
+      this.endMatch(winners[0]?.id ?? null, winners.length ? teamOfSeat(winners[0].seat) : null, 'forfeit');
       return;
     }
     if (rest.length === 0) return;
@@ -322,20 +336,20 @@ export class DuelRoom extends Room {
     this.onMessage('start', (client) => {
       if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
       const list = [...this.players.values()];
-      if (list.length !== 2) {
-        client.send('toast', { msg: 'Cần đủ 2 người chơi.' });
+      if (list.length !== 2 && list.length !== 4) {
+        client.send('toast', { msg: 'Cần đủ 2 người (1v1) hoặc 4 người (2v2).' });
         return;
       }
       if (list.some((p) => !p.connected)) {
-        client.send('toast', { msg: 'Đối thủ đang mất kết nối.' });
+        client.send('toast', { msg: 'Có người chơi đang mất kết nối.' });
         return;
       }
       if (list.some((p) => !p.weapon)) {
-        client.send('toast', { msg: 'Cả hai cần vẽ vũ khí trước.' });
+        client.send('toast', { msg: 'Mọi người cần vẽ vũ khí trước.' });
         return;
       }
       if (list.some((p) => !p.ready)) {
-        client.send('toast', { msg: 'Cả hai cần bấm Sẵn sàng.' });
+        client.send('toast', { msg: 'Mọi người cần bấm Sẵn sàng.' });
         return;
       }
       this.startMatch();
@@ -386,7 +400,10 @@ export class DuelRoom extends Room {
 
   private freeSeat(): number {
     const used = new Set([...this.players.values()].map((p) => p.seat));
-    return used.has(0) ? 1 : 0;
+    for (let s = 0; s < MAX_SEATS; s++) {
+      if (!used.has(s)) return s;
+    }
+    return 0;
   }
 
   private lobbyState(): LobbyMsg {
@@ -419,7 +436,7 @@ export class DuelRoom extends Room {
   /* ---------- Trận đấu ---------- */
 
   private clearMatch(): void {
-    this.sim = [null, null];
+    this.sim = new Array(MAX_SEATS).fill(null);
     this.projs = [];
     this.rains = [];
     this.matchTime = 0;
@@ -447,7 +464,7 @@ export class DuelRoom extends Room {
 
   private snapPayload(): SnapMsg {
     const p: SeatSnap[] = [];
-    for (let seat = 0; seat < 2; seat++) {
+    for (let seat = 0; seat < MAX_SEATS; seat++) {
       const s = this.sim[seat];
       if (!s) continue;
       p.push([
@@ -469,6 +486,7 @@ export class DuelRoom extends Room {
         round(s.itemCds.dodge, 20),
         round(s.itemCds.hide, 20),
         round(s.itemCds.potion, 20),
+        s.bushHidden ? 1 : 0,
       ]);
     }
     return { t: round(this.matchTime, 100), p };
@@ -493,6 +511,8 @@ export class DuelRoom extends Room {
         items: carryItems(normalizeItemCounts(p.items)),
         itemCds: { dodge: 0, hide: 0, potion: 0 },
         hidden: 0,
+        expose: 0,
+        bushHidden: false,
         invuln: 0,
         x: spawn.x,
         y: spawn.y,
@@ -514,8 +534,25 @@ export class DuelRoom extends Room {
     this.broadcast('snap', this.snapPayload());
   }
 
-  private other(p: SimPlayer): SimPlayer | null {
-    return this.sim[p.seat === 0 ? 1 : 0];
+  /** Các đối thủ còn sống của p (khác đội). */
+  private enemiesOf(p: SimPlayer): SimPlayer[] {
+    const team = teamOfSeat(p.seat);
+    return this.sim.filter((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) !== team);
+  }
+
+  /** Đối thủ gần nhất đang lộ diện (không ẩn mình, không núp bụi). */
+  private nearestVisibleEnemy(p: SimPlayer): SimPlayer | null {
+    let best: SimPlayer | null = null;
+    let bestD = Infinity;
+    for (const q of this.enemiesOf(p)) {
+      if (q.hidden > 0 || q.bushHidden) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = q;
+      }
+    }
+    return best;
   }
 
   private castSkill(p: SimPlayer, i: number): void {
@@ -523,7 +560,8 @@ export class DuelRoom extends Room {
     const def = skillKit(p.kind)[i];
     if (!def || p.cds[i] > 0) return;
     const s = p.stats;
-    const o = this.other(p);
+    const enemies = this.enemiesOf(p);
+    const target = this.nearestVisibleEnemy(p);
 
     p.aim = nextAim(
       p.x,
@@ -532,14 +570,16 @@ export class DuelRoom extends Room {
       p.aim,
       p.inX,
       p.inY,
-      o?.x ?? 0,
-      o?.y ?? 0,
-      !!o && o.hp > 0 && o.hidden <= 0,
+      target?.x ?? 0,
+      target?.y ?? 0,
+      !!target,
       p.kind,
     );
     p.cds[i] = def.cd(s);
-    // Ra chiêu thì hiện hình.
+    // Ra chiêu thì hiện hình, kể cả đang núp bụi.
     p.hidden = 0;
+    p.bushHidden = false;
+    p.expose = BUSH_EXPOSE_SEC;
 
     const events: NetEvent[] = [];
     if (def.id === 'swing' || def.id === 'thrust') {
@@ -565,8 +605,10 @@ export class DuelRoom extends Room {
           ult: ult || undefined,
         });
       }
-      if (o && o.hp > 0 && hitCone(p.x, p.y, p.aim, reach, def.halfWidth, o.x, o.y)) {
-        this.applyHit(p, o, s.damage * def.damageMul, p.aim, s.knockback * def.knockbackMul, events);
+      for (const o of enemies) {
+        if (hitCone(p.x, p.y, p.aim, reach, def.halfWidth, o.x, o.y)) {
+          this.applyHit(p, o, s.damage * def.damageMul, p.aim, s.knockback * def.knockbackMul, events);
+        }
       }
     } else if (def.id === 'dash') {
       const dist = def.reach(s);
@@ -596,7 +638,7 @@ export class DuelRoom extends Room {
       } else {
         events.push({ k: 'spin', seat: p.seat, radius, ult: ult || undefined });
       }
-      if (o && o.hp > 0) {
+      for (const o of enemies) {
         const dx = o.x - p.x;
         const dy = o.y - p.y;
         const d = Math.hypot(dx, dy);
@@ -639,9 +681,9 @@ export class DuelRoom extends Room {
     } else if (def.id === 'rain') {
       const delay = def.delay ?? 0.45;
       const radius = def.radius(s);
-      const spotted = !!o && o.hp > 0 && o.hidden <= 0;
-      const tx = spotted && o ? o.x : p.x + Math.cos(p.aim) * 90;
-      const ty = spotted && o ? o.y : p.y + Math.sin(p.aim) * 90;
+      const spotted = !!target;
+      const tx = spotted && target ? target.x : p.x + Math.cos(p.aim) * 90;
+      const ty = spotted && target ? target.y : p.y + Math.sin(p.aim) * 90;
       const cx = clamp(tx, PVP_BOUNDS.minX, PVP_BOUNDS.maxX);
       const cy = clamp(ty, PVP_BOUNDS.minY, PVP_BOUNDS.maxY);
       p.swing = { t: 0.2 };
@@ -721,21 +763,30 @@ export class DuelRoom extends Room {
     events.push({ k: 'hit', target: to.seat, amount, x: round(to.x, 10), y: round(to.y, 10) });
   }
 
-  private checkKo(): void {
-    if (this.phase !== 'playing') return;
-    const dead = [...this.sim].find((q): q is SimPlayer => !!q && q.hp <= 0);
-    if (dead) {
-      const alive = [...this.sim].find((q): q is SimPlayer => !!q && q.hp > 0) ?? null;
-      this.endMatch(alive ? alive.id : null, 'ko');
-    }
+  /** Đội còn người sống không. */
+  private teamAlive(team: number): boolean {
+    return this.sim.some((q) => !!q && q.hp > 0 && teamOfSeat(q.seat) === team);
   }
 
-  private endMatch(winnerId: string | null, reason: EndReason): void {
+  private checkKo(): void {
+    if (this.phase !== 'playing') return;
+    const aliveTeams: number[] = [];
+    for (const team of [0, 1]) if (this.teamAlive(team)) aliveTeams.push(team);
+    if (aliveTeams.length >= 2) return;
+    const winnerTeam = aliveTeams.length === 1 ? aliveTeams[0] : null;
+    const winner =
+      winnerTeam === null
+        ? null
+        : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+    this.endMatch(winner ? winner.id : null, winnerTeam, 'ko');
+  }
+
+  private endMatch(winnerId: string | null, winnerTeam: number | null, reason: EndReason): void {
     if (this.phase !== 'playing') return;
     this.phase = 'ended';
     // Hạ gục nhau giữa 2 nhịp mô phỏng: gửi trạng thái cuối (máu 0) trước khi báo kết thúc.
     if (reason === 'ko') this.broadcast('snap', this.snapPayload());
-    const end: EndMsg = { winnerId, reason, timeSec: round(this.matchTime, 10) };
+    const end: EndMsg = { winnerId, winnerTeam, reason, timeSec: round(this.matchTime, 10) };
     this.lastEnd = end;
     for (const p of this.players.values()) p.ready = false;
     this.broadcast('end', end);
@@ -748,7 +799,9 @@ export class DuelRoom extends Room {
     const dt = Math.min(dtMs / 1000, 0.05);
     this.matchTime += dt;
     const events: NetEvent[] = [];
-    const obstacles = getMap(this.mapId).obstacles;
+    const map = getMap(this.mapId);
+    const obstacles = map.obstacles;
+    const bushes = map.bushes;
 
     for (const p of this.sim) {
       if (!p) continue;
@@ -764,6 +817,7 @@ export class DuelRoom extends Room {
         if (p.spin.t <= 0) p.spin = null;
       }
       if (p.hidden > 0) p.hidden = Math.max(0, p.hidden - dt);
+      if (p.expose > 0) p.expose = Math.max(0, p.expose - dt);
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
       for (const id of ITEM_IDS) {
         if (p.itemCds[id] > 0) p.itemCds[id] = Math.max(0, p.itemCds[id] - dt);
@@ -784,11 +838,13 @@ export class DuelRoom extends Room {
         );
         p.x = dp.x;
         p.y = dp.y;
-        const o = this.other(p);
-        if (o && !d.hit && o.hp > 0) {
-          if (distToSegment(o.x, o.y, ox, oy, p.x, p.y) <= d.halfWidth + BODY_RADIUS + 4) {
-            d.hit = true;
-            this.applyHit(p, o, d.dmg, Math.atan2(d.dy, d.dx), d.kb, events);
+        if (!d.hit) {
+          for (const o of this.enemiesOf(p)) {
+            if (distToSegment(o.x, o.y, ox, oy, p.x, p.y) <= d.halfWidth + BODY_RADIUS + 4) {
+              d.hit = true;
+              this.applyHit(p, o, d.dmg, Math.atan2(d.dy, d.dx), d.kb, events);
+              break;
+            }
           }
         }
         if (d.t <= 0) p.dash = null;
@@ -826,7 +882,10 @@ export class DuelRoom extends Room {
         p.ky = 0;
       }
 
-      const o = this.other(p);
+      // Núp bụi: đứng trong bụi thì ẩn với đối thủ, trừ khi vừa ra chiêu.
+      p.bushHidden = p.hidden <= 0 && p.expose <= 0 && inBush(p.x, p.y, bushes);
+
+      const target = this.nearestVisibleEnemy(p);
       p.aim = nextAim(
         p.x,
         p.y,
@@ -834,9 +893,9 @@ export class DuelRoom extends Room {
         p.aim,
         p.inX,
         p.inY,
-        o?.x ?? 0,
-        o?.y ?? 0,
-        !!o && o.hp > 0 && o.hidden <= 0,
+        target?.x ?? 0,
+        target?.y ?? 0,
+        !!target,
         p.kind,
       );
     }
@@ -846,20 +905,31 @@ export class DuelRoom extends Room {
 
     if (events.length) this.broadcast('ev', events);
 
-    const alive = this.sim.filter((p): p is SimPlayer => !!p && p.hp > 0);
-    if (alive.length < 2) {
-      this.endMatch(alive[0]?.id ?? null, 'ko');
+    const aliveTeams: number[] = [];
+    for (const team of [0, 1]) if (this.teamAlive(team)) aliveTeams.push(team);
+    if (aliveTeams.length < 2) {
+      const winnerTeam = aliveTeams.length === 1 ? aliveTeams[0] : null;
+      const winner =
+        winnerTeam === null
+          ? null
+          : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+      this.endMatch(winner ? winner.id : null, winnerTeam, 'ko');
       return;
     }
     if (this.matchTime >= MATCH_TIME) {
-      const a = this.sim[0];
-      const b = this.sim[1];
-      if (!a || !b) {
-        this.endMatch(null, 'time');
-        return;
+      let hp0 = 0;
+      let hp1 = 0;
+      for (const q of this.sim) {
+        if (!q) continue;
+        if (teamOfSeat(q.seat) === 0) hp0 += Math.max(0, q.hp);
+        else hp1 += Math.max(0, q.hp);
       }
-      const winner = a.hp === b.hp ? null : a.hp > b.hp ? a : b;
-      this.endMatch(winner ? winner.id : null, 'time');
+      const winnerTeam = hp0 === hp1 ? null : hp0 > hp1 ? 0 : 1;
+      const winner =
+        winnerTeam === null
+          ? null
+          : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+      this.endMatch(winner ? winner.id : null, winnerTeam, 'time');
       return;
     }
 
@@ -884,15 +954,15 @@ export class DuelRoom extends Room {
         pr.dead = true;
       }
       const shooter = this.sim[pr.seat];
-      const o = this.sim[pr.seat === 0 ? 1 : 0];
-      if (shooter && o && o.hp > 0 && !pr.hit && !pr.dead) {
-        if (distToSegment(o.x, o.y, ox, oy, pr.x, pr.y) <= pr.halfWidth + BODY_RADIUS + 2) {
-          pr.hit = true;
-          this.applyHit(shooter, o, pr.dmg, Math.atan2(pr.dy, pr.dx), pr.kb, events);
-          if (!pr.pierce) pr.dead = true;
-          if (shooter.hp <= 0 || o.hp <= 0) {
-            pr.dead = true;
-            break;
+      if (shooter && !pr.hit && !pr.dead) {
+        for (const o of this.enemiesOf(shooter)) {
+          if (distToSegment(o.x, o.y, ox, oy, pr.x, pr.y) <= pr.halfWidth + BODY_RADIUS + 2) {
+            pr.hit = true;
+            this.applyHit(shooter, o, pr.dmg, Math.atan2(pr.dy, pr.dx), pr.kb, events);
+            if (!pr.pierce) {
+              pr.dead = true;
+              break;
+            }
           }
         }
       }
@@ -908,13 +978,14 @@ export class DuelRoom extends Room {
       if (rn.t > 0) continue;
       rn.done = true;
       const caster = this.sim[rn.seat];
-      const o = this.sim[rn.seat === 0 ? 1 : 0];
-      if (!caster || !o || o.hp <= 0) continue;
-      const dx = o.x - rn.x;
-      const dy = o.y - rn.y;
-      if (Math.hypot(dx, dy) <= rn.radius + BODY_RADIUS) {
-        const ang = Math.abs(dx) + Math.abs(dy) > 0.01 ? Math.atan2(dy, dx) : 0;
-        this.applyHit(caster, o, rn.dmg, ang, rn.kb, events);
+      if (!caster) continue;
+      for (const o of this.enemiesOf(caster)) {
+        const dx = o.x - rn.x;
+        const dy = o.y - rn.y;
+        if (Math.hypot(dx, dy) <= rn.radius + BODY_RADIUS) {
+          const ang = Math.abs(dx) + Math.abs(dy) > 0.01 ? Math.atan2(dy, dx) : 0;
+          this.applyHit(caster, o, rn.dmg, ang, rn.kb, events);
+        }
       }
     }
     this.rains = this.rains.filter((rn) => !rn.done);

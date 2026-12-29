@@ -708,6 +708,35 @@ function makePropTextures(scene: Phaser.Scene): void {
   }
 }
 
+/** Vẽ bụi cỏ (chỗ núp) đè lên trên người chơi để che thân. */
+export function drawMapBushes(scene: Phaser.Scene, mapId: string): void {
+  const map = getMap(mapId);
+  for (const b of map.bushes) {
+    const g = scene.add.graphics().setDepth(14);
+    // Bóng đổ dưới bụi
+    g.fillStyle(0x000000, 0.26);
+    g.fillEllipse(b.x + 2, b.y + b.r * 0.42, b.r * 2.1, b.r * 0.8);
+    // Lá tối phía sau
+    g.fillStyle(0x1c5c36, 0.96);
+    g.fillCircle(b.x - b.r * 0.5, b.y - b.r * 0.2, b.r * 0.55);
+    g.fillCircle(b.x + b.r * 0.5, b.y - b.r * 0.15, b.r * 0.55);
+    g.fillCircle(b.x, b.y - b.r * 0.4, b.r * 0.6);
+    // Lá giữa
+    g.fillStyle(0x2f8a4f, 0.96);
+    g.fillCircle(b.x, b.y, b.r * 0.72);
+    g.fillCircle(b.x - b.r * 0.45, b.y + b.r * 0.15, b.r * 0.5);
+    g.fillCircle(b.x + b.r * 0.45, b.y + b.r * 0.15, b.r * 0.5);
+    // Lá sáng
+    g.fillStyle(0x54c987, 0.9);
+    g.fillCircle(b.x - b.r * 0.25, b.y - b.r * 0.5, b.r * 0.26);
+    g.fillCircle(b.x + b.r * 0.3, b.y - b.r * 0.35, b.r * 0.22);
+    g.fillCircle(b.x + b.r * 0.05, b.y - b.r * 0.05, b.r * 0.2);
+    // Viền mờ đánh dấu vùng núp
+    g.lineStyle(1.5, 0x0e3a24, 0.45);
+    g.strokeCircle(b.x, b.y, b.r);
+  }
+}
+
 interface WallPalette {
   top: number;
   dark: number;
