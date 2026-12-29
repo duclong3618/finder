@@ -28,8 +28,16 @@ import {
   type SnapMsg,
   type StartMsg,
 } from '../../../shared/pvp';
+import {
+  getMap,
+  normalizeMapId,
+  segmentHitsObstacle,
+  type MapId,
+  type ObstacleDef,
+} from '../../../shared/maps';
 import type { OnlineSession } from '../net/online';
 import {
+  drawMapProps,
   makeBannerTexture,
   makeFlameTextures,
   makeGlowTexture,
@@ -147,6 +155,8 @@ export class PvpScene extends Phaser.Scene {
   private firstSnap = true;
   private ended = false;
   private matchTime = 0;
+  private mapId: MapId = 'arena';
+  private obstacles: ObstacleDef[] = [];
 
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private hud!: Phaser.GameObjects.Container;
@@ -193,9 +203,13 @@ export class PvpScene extends Phaser.Scene {
     this.joyVec = { x: 0, y: 0 };
     this.lastSent = { x: 99, y: 99 };
 
+    const map = getMap(normalizeMapId(this.start.mapId));
+    this.mapId = map.id;
+    this.obstacles = map.obstacles;
+
     makeGlowTexture(this);
     makeBannerTexture(this);
-    makeGround(this);
+    makeGround(this, this.mapId);
     makeHeroTextures(this);
     makePillarTexture(this);
     makeFlameTextures(this);
@@ -207,12 +221,12 @@ export class PvpScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#12101f');
     this.cameras.main.roundPixels = true;
 
-    this.add.image(0, 0, 'ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, `ground-${this.mapId}`).setOrigin(0, 0).setDepth(0);
 
     // Huy hiệu giữa sân phát sáng nhẹ, nhịp thở chậm
     const emblemGlow = this.add
       .image(ARENA_W / 2, ARENA_H / 2, 'glow')
-      .setTint(0x6f8cff)
+      .setTint(map.glow)
       .setScale(3.4, 1.9)
       .setAlpha(0.09)
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -258,6 +272,9 @@ export class PvpScene extends Phaser.Scene {
         ease: 'Sine.easeInOut',
       });
     });
+
+    // Vật cản của bản đồ
+    drawMapProps(this, this.mapId);
 
     // Hạt lửa than bay lên khắp sân
     this.add
@@ -833,7 +850,15 @@ export class PvpScene extends Phaser.Scene {
       }
     }
 
-    for (const a of this.arrows) a.step(dt);
+    for (const a of this.arrows) {
+      const px = a.x;
+      const py = a.y;
+      a.step(dt);
+      if (this.obstacles.length && segmentHitsObstacle(px, py, a.x, a.y, 3, this.obstacles)) {
+        a.destroy();
+        a.dead = true;
+      }
+    }
     if (this.arrows.length) this.arrows = this.arrows.filter((a) => !a.dead);
 
     const k = 1 - Math.exp(-dt * 20);

@@ -141,6 +141,8 @@ export interface LobbyMsg {
   code: string;
   hostId: string;
   phase: Phase;
+  /** Mã bản đồ sân đấu (chủ phòng chọn). */
+  mapId: string;
   players: LobbyPlayer[];
 }
 
@@ -161,6 +163,8 @@ export interface MatchPlayerInit {
 export interface StartMsg {
   players: MatchPlayerInit[];
   matchTime: number;
+  /** Mã bản đồ sân đấu dùng cho trận này. */
+  mapId: string;
 }
 
 /**

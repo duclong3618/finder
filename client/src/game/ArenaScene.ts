@@ -23,6 +23,15 @@ import {
   type ItemId,
 } from '../../../shared/items';
 import {
+  getMap,
+  normalizeMapId,
+  resolveCircle,
+  segmentHitsObstacle,
+  type MapId,
+  type ObstacleDef,
+} from '../../../shared/maps';
+import {
+  drawMapProps,
   makeBannerTexture,
   makeDummyTexture,
   makeFlameTextures,
@@ -83,6 +92,8 @@ export interface ArenaData {
   hooks: ArenaHooks;
   /** Cấp nhân vật (cộng sát thương). */
   level?: number;
+  /** Bản đồ sân đấu. */
+  mapId?: string;
 }
 
 const ARENA_W = 640;
@@ -154,6 +165,8 @@ export class ArenaScene extends Phaser.Scene {
   private stats!: WeaponStats;
   private kit: SkillDef[] = [];
   private level = 1;
+  private mapId: MapId = 'arena';
+  private obstacles: ObstacleDef[] = [];
   private itemCds: Record<ItemId, number> = { dodge: 0, hide: 0, potion: 0 };
   private invuln = 0;
   private hidden = 0;
@@ -223,6 +236,8 @@ export class ArenaScene extends Phaser.Scene {
     this.weapon = data.weapon;
     this.hooks = data.hooks;
     this.level = data.level ?? 1;
+    this.mapId = normalizeMapId(data.mapId);
+    this.obstacles = getMap(this.mapId).obstacles;
   }
 
   create(): void {
@@ -232,7 +247,7 @@ export class ArenaScene extends Phaser.Scene {
 
     makeGlowTexture(this);
     makeBannerTexture(this);
-    makeGround(this);
+    makeGround(this, this.mapId);
     makeHeroTextures(this);
     makeDummyTexture(this);
     makePillarTexture(this);
@@ -244,7 +259,7 @@ export class ArenaScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#12101f');
     this.cameras.main.roundPixels = true;
 
-    this.add.image(0, 0, 'ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, `ground-${this.mapId}`).setOrigin(0, 0).setDepth(0);
 
     // Cột lửa bốn góc
     const pillars: [number, number][] = [
@@ -257,6 +272,9 @@ export class ArenaScene extends Phaser.Scene {
       this.add.image(px, py, 'pillar').setOrigin(0.5, 1).setDepth(4);
       this.wobbleFlame(px, py - 28, i);
     });
+
+    // Vật cản của bản đồ
+    drawMapProps(this, this.mapId);
 
     // Hình nộm
     this.dummyC = this.add.container(this.dummy.x, this.dummy.y).setDepth(10);
@@ -850,8 +868,15 @@ export class ArenaScene extends Phaser.Scene {
       const ox = this.player.x;
       const oy = this.player.y;
       const step = this.dash.speed * dt;
-      const nx = clamp(ox + this.dash.dirX * step, BOUNDS.minX, BOUNDS.maxX);
-      const ny = clamp(oy + this.dash.dirY * step, BOUNDS.minY, BOUNDS.maxY);
+      const dp = resolveCircle(
+        clamp(ox + this.dash.dirX * step, BOUNDS.minX, BOUNDS.maxX),
+        clamp(oy + this.dash.dirY * step, BOUNDS.minY, BOUNDS.maxY),
+        BODY_RADIUS,
+        this.obstacles,
+        BOUNDS,
+      );
+      const nx = dp.x;
+      const ny = dp.y;
       this.player.x = nx;
       this.player.y = ny;
       this.afterimage(ox, oy);
@@ -874,8 +899,15 @@ export class ArenaScene extends Phaser.Scene {
       moveSpeed(this.stats, this.weapon.kind) *
       (this.spin.t > 0 ? 0.6 : 1) *
       (this.hidden > 0 ? ITEM_TUNING.hideSpeedMul : 1);
-    this.player.x = clamp(this.player.x + this.moveDir.x * sp * dt, BOUNDS.minX, BOUNDS.maxX);
-    this.player.y = clamp(this.player.y + this.moveDir.y * sp * dt, BOUNDS.minY, BOUNDS.maxY);
+    const mp = resolveCircle(
+      clamp(this.player.x + this.moveDir.x * sp * dt, BOUNDS.minX, BOUNDS.maxX),
+      clamp(this.player.y + this.moveDir.y * sp * dt, BOUNDS.minY, BOUNDS.maxY),
+      BODY_RADIUS,
+      this.obstacles,
+      BOUNDS,
+    );
+    this.player.x = mp.x;
+    this.player.y = mp.y;
 
     this.moving = Math.hypot(this.moveDir.x, this.moveDir.y) > 0.12;
     if (this.moving) {
@@ -897,6 +929,12 @@ export class ArenaScene extends Phaser.Scene {
       const px = a.fx.x;
       const py = a.fx.y;
       a.fx.step(dt);
+      // Tên bay bị vật cản chặn.
+      if (segmentHitsObstacle(px, py, a.fx.x, a.fx.y, a.halfWidth, this.obstacles)) {
+        a.fx.destroy();
+        a.fx.dead = true;
+        continue;
+      }
       if (d.alive) {
         const dist = distToSegment(d.x, d.y - 8, px, py, a.fx.x, a.fx.y);
         if (dist <= a.halfWidth + BODY_RADIUS + 2) {
@@ -953,8 +991,15 @@ export class ArenaScene extends Phaser.Scene {
       this.dummySprite.setRotation(0);
     }
     if (d.alive && (Math.abs(d.vx) > 0.5 || Math.abs(d.vy) > 0.5)) {
-      d.x = clamp(d.x + d.vx * dt, DUMMY_BOUNDS.minX, DUMMY_BOUNDS.maxX);
-      d.y = clamp(d.y + d.vy * dt, DUMMY_BOUNDS.minY, DUMMY_BOUNDS.maxY);
+      const kp = resolveCircle(
+        clamp(d.x + d.vx * dt, DUMMY_BOUNDS.minX, DUMMY_BOUNDS.maxX),
+        clamp(d.y + d.vy * dt, DUMMY_BOUNDS.minY, DUMMY_BOUNDS.maxY),
+        12,
+        this.obstacles,
+        DUMMY_BOUNDS,
+      );
+      d.x = kp.x;
+      d.y = kp.y;
       const decay = Math.exp(-7 * dt);
       d.vx *= decay;
       d.vy *= decay;

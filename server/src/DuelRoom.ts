@@ -13,6 +13,14 @@ import {
   type WeaponStats,
 } from '../../shared/weapon';
 import {
+  DEFAULT_MAP_ID,
+  getMap,
+  normalizeMapId,
+  resolveCircle,
+  segmentHitsObstacle,
+  type MapId,
+} from '../../shared/maps';
+import {
   ARENA_H,
   ARENA_W,
   TICK_MS,
@@ -152,6 +160,7 @@ export class DuelRoom extends Room {
   private code = '';
   private hostId = '';
   private phase: Phase = 'lobby';
+  private mapId: MapId = DEFAULT_MAP_ID;
   private players = new Map<string, RoomPlayer>();
   /** Theo ghế: [ghế 0, ghế 1]. */
   private sim: (SimPlayer | null)[] = [null, null];
@@ -176,7 +185,7 @@ export class DuelRoom extends Room {
 
   onJoin(
     client: Client,
-    options: { name?: string; level?: unknown; items?: unknown } | undefined,
+    options: { name?: string; level?: unknown; items?: unknown; mapId?: unknown } | undefined,
   ): void {
     const seat = this.freeSeat();
     const name = normalizeName(options?.name);
@@ -191,7 +200,11 @@ export class DuelRoom extends Room {
       connected: true,
       weapon: null,
     });
-    if (!this.hostId) this.hostId = client.sessionId;
+    if (!this.hostId) {
+      this.hostId = client.sessionId;
+      // Chủ phòng chọn bản đồ khi tạo phòng.
+      this.mapId = normalizeMapId(options?.mapId);
+    }
     if (this.phase !== 'lobby') {
       // Người mới vào khi trận trước đã xong / đang dở: đưa phòng về sảnh chờ.
       this.phase = 'lobby';
@@ -300,6 +313,12 @@ export class DuelRoom extends Room {
       this.broadcastLobby();
     });
 
+    this.onMessage('map', (client, msg: { id?: unknown }) => {
+      if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
+      this.mapId = normalizeMapId(msg?.id);
+      this.broadcastLobby();
+    });
+
     this.onMessage('start', (client) => {
       if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
       const list = [...this.players.values()];
@@ -390,7 +409,7 @@ export class DuelRoom extends Room {
             }
           : null,
       }));
-    return { code: this.code, hostId: this.hostId, phase: this.phase, players };
+    return { code: this.code, hostId: this.hostId, phase: this.phase, mapId: this.mapId, players };
   }
 
   private broadcastLobby(): void {
@@ -423,7 +442,7 @@ export class DuelRoom extends Room {
         items: { ...p.items },
       });
     }
-    return { players, matchTime: round(this.matchTime, 100) };
+    return { players, matchTime: round(this.matchTime, 100), mapId: this.mapId };
   }
 
   private snapPayload(): SnapMsg {
@@ -729,6 +748,7 @@ export class DuelRoom extends Room {
     const dt = Math.min(dtMs / 1000, 0.05);
     this.matchTime += dt;
     const events: NetEvent[] = [];
+    const obstacles = getMap(this.mapId).obstacles;
 
     for (const p of this.sim) {
       if (!p) continue;
@@ -755,8 +775,15 @@ export class DuelRoom extends Room {
         const ox = p.x;
         const oy = p.y;
         const step = d.speed * dt;
-        p.x = clamp(ox + d.dx * step, PVP_BOUNDS.minX, PVP_BOUNDS.maxX);
-        p.y = clamp(oy + d.dy * step, PVP_BOUNDS.minY, PVP_BOUNDS.maxY);
+        const dp = resolveCircle(
+          clamp(ox + d.dx * step, PVP_BOUNDS.minX, PVP_BOUNDS.maxX),
+          clamp(oy + d.dy * step, PVP_BOUNDS.minY, PVP_BOUNDS.maxY),
+          BODY_RADIUS,
+          obstacles,
+          PVP_BOUNDS,
+        );
+        p.x = dp.x;
+        p.y = dp.y;
         const o = this.other(p);
         if (o && !d.hit && o.hp > 0) {
           if (distToSegment(o.x, o.y, ox, oy, p.x, p.y) <= d.halfWidth + BODY_RADIUS + 4) {
@@ -770,13 +797,27 @@ export class DuelRoom extends Room {
           moveSpeed(p.stats, p.kind) *
           (p.spin ? 0.6 : 1) *
           (p.hidden > 0 ? ITEM_TUNING.hideSpeedMul : 1);
-        p.x = clamp(p.x + p.inX * sp * dt, PVP_BOUNDS.minX, PVP_BOUNDS.maxX);
-        p.y = clamp(p.y + p.inY * sp * dt, PVP_BOUNDS.minY, PVP_BOUNDS.maxY);
+        const mp = resolveCircle(
+          clamp(p.x + p.inX * sp * dt, PVP_BOUNDS.minX, PVP_BOUNDS.maxX),
+          clamp(p.y + p.inY * sp * dt, PVP_BOUNDS.minY, PVP_BOUNDS.maxY),
+          BODY_RADIUS,
+          obstacles,
+          PVP_BOUNDS,
+        );
+        p.x = mp.x;
+        p.y = mp.y;
       }
 
       if (Math.abs(p.kx) > 1 || Math.abs(p.ky) > 1) {
-        p.x = clamp(p.x + p.kx * dt, PVP_BOUNDS.minX, PVP_BOUNDS.maxX);
-        p.y = clamp(p.y + p.ky * dt, PVP_BOUNDS.minY, PVP_BOUNDS.maxY);
+        const kp = resolveCircle(
+          clamp(p.x + p.kx * dt, PVP_BOUNDS.minX, PVP_BOUNDS.maxX),
+          clamp(p.y + p.ky * dt, PVP_BOUNDS.minY, PVP_BOUNDS.maxY),
+          BODY_RADIUS,
+          obstacles,
+          PVP_BOUNDS,
+        );
+        p.x = kp.x;
+        p.y = kp.y;
         const dec = Math.exp(-7 * dt);
         p.kx *= dec;
         p.ky *= dec;
@@ -838,9 +879,13 @@ export class DuelRoom extends Room {
       if (pr.left <= 0 || pr.x < 2 || pr.x > ARENA_W - 2 || pr.y < 2 || pr.y > ARENA_H - 2) {
         pr.dead = true;
       }
+      // Vật cản chặn tên bay.
+      if (!pr.dead && segmentHitsObstacle(ox, oy, pr.x, pr.y, pr.halfWidth, getMap(this.mapId).obstacles)) {
+        pr.dead = true;
+      }
       const shooter = this.sim[pr.seat];
       const o = this.sim[pr.seat === 0 ? 1 : 0];
-      if (shooter && o && o.hp > 0 && !pr.hit) {
+      if (shooter && o && o.hp > 0 && !pr.hit && !pr.dead) {
         if (distToSegment(o.x, o.y, ox, oy, pr.x, pr.y) <= pr.halfWidth + BODY_RADIUS + 2) {
           pr.hit = true;
           this.applyHit(shooter, o, pr.dmg, Math.atan2(pr.dy, pr.dx), pr.kb, events);

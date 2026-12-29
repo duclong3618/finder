@@ -29,6 +29,10 @@
           <div class="profile-bar" id="profile-bar"></div>
           <div class="kind-picker" id="kind-picker"></div>
           <div class="panel-box kind-detail" id="kind-detail"></div>
+          <div class="map-wrap">
+            <div class="map-head"><span>✦</span><h2>Chọn sân đấu</h2><span>✦</span></div>
+            <div class="map-picker" id="map-picker"></div>
+          </div>
           <div class="lobby-actions">
             <button id="btn-online" class="btn primary big">🌐 Đấu online 1v1</button>
             <button id="btn-start" class="btn big">⚔ Chơi thử offline</button>
@@ -127,6 +131,10 @@
                 <canvas id="room-qr" width="160" height="160" class="room-qr"></canvas>
               </div>
               <input id="room-link" class="input link-input" readonly />
+            </div>
+            <div class="panel-box room-map-box">
+              <h3>Sân đấu</h3>
+              <div class="map-picker small" id="room-map-picker"></div>
             </div>
             <div class="room-players" id="room-players"></div>
           </div>

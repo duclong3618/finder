@@ -40,6 +40,11 @@ import {
   type StartMsg,
 } from '../../shared/pvp';
 import {
+  MAP_LIST,
+  normalizeMapId,
+  type MapId,
+} from '../../shared/maps';
+import {
   ArenaScene,
   type ArenaHooks,
   type ArenaResult,
@@ -52,6 +57,7 @@ import { DrawEditor, type DrawState } from './ui/drawEditor';
 const STORAGE_KEY = 'sd4n_weapon_v1';
 const NAME_KEY = 'sd4n_name_v1';
 const KIND_KEY = 'sd4n_kind_v1';
+const MAP_KEY = 'sd4n_map_v1';
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -375,7 +381,7 @@ function startArena(weapon: WeaponPayload): void {
   const hooks: ArenaHooks = { onResult: showResult };
   const game = newGame();
   arenaGame = game;
-  game.scene.add('arena', ArenaScene, true, { weapon, hooks, level: profileLevel(profile) });
+  game.scene.add('arena', ArenaScene, true, { weapon, hooks, level: profileLevel(profile), mapId: selectedMap });
 }
 
 function startPvp(start: StartMsg, snap: SnapMsg | null): void {
@@ -680,6 +686,68 @@ function renderRoom(): void {
     ITEM_IDS.map((id) => `${ITEM_INFO[id].icon} ${ITEM_INFO[id].name} ×${carried[id]}`).join(' · ');
   buttonEl('btn-room-weapon').disabled = lobby.phase !== 'lobby';
   buttonEl('btn-room-weapon').textContent = me?.weapon ? '✎ Đổi vũ khí' : '✎ Vẽ vũ khí';
+  renderMapPickers();
+}
+
+/* ---------- Chọn bản đồ sân đấu ---------- */
+
+let selectedMap: MapId = 'arena';
+try {
+  selectedMap = normalizeMapId(localStorage.getItem(MAP_KEY));
+} catch {
+  selectedMap = 'arena';
+}
+
+function setSelectedMap(id: MapId): void {
+  selectedMap = normalizeMapId(id);
+  try {
+    localStorage.setItem(MAP_KEY, selectedMap);
+  } catch {
+    /* bỏ qua */
+  }
+  renderMapPickers();
+}
+
+function makeMapCard(map: (typeof MAP_LIST)[number], active: boolean, disabled: boolean, onClick: () => void): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'map-card' + (active ? ' active' : '');
+  btn.disabled = disabled;
+  btn.innerHTML =
+    `<span class="map-icon">${map.icon}</span>` +
+    `<span class="map-info">` +
+    `<b class="map-name">${map.name}</b>` +
+    `<span class="map-blurb">${map.blurb}</span>` +
+    `<span class="map-tag">${map.obstacles.length ? `🪨 ${map.obstacles.length} vật cản` : '✨ Trống'}</span>` +
+    `</span>`;
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function renderMapPickers(): void {
+  const host = document.getElementById('map-picker');
+  if (host) {
+    host.innerHTML = '';
+    for (const m of MAP_LIST) {
+      host.appendChild(makeMapCard(m, m.id === selectedMap, false, () => setSelectedMap(m.id)));
+    }
+  }
+  const roomHost = document.getElementById('room-map-picker');
+  if (!roomHost) return;
+  roomHost.innerHTML = '';
+  if (!lobby) return;
+  const isHost = lobby.hostId === session.sessionId;
+  const locked = !isHost || lobby.phase !== 'lobby';
+  const current = normalizeMapId(lobby.mapId);
+  for (const m of MAP_LIST) {
+    roomHost.appendChild(makeMapCard(m, m.id === current, locked, () => session.setMap(m.id)));
+  }
+  const note = document.createElement('p');
+  note.className = 'hint center map-note';
+  note.textContent = isHost
+    ? 'Bạn là chủ phòng — chọn sân đấu cho trận này.'
+    : 'Chủ phòng chọn sân đấu. Bạn sẽ đấu trên sân này.';
+  roomHost.appendChild(note);
 }
 
 /* ---------- Trợ giúp, toàn màn hình, chép mã ---------- */
@@ -748,7 +816,7 @@ $('btn-create-room').addEventListener('click', async () => {
   const btn = buttonEl('btn-create-room');
   btn.disabled = true;
   try {
-    await session.createRoom(getPlayerName(), profileLevel(profile), { ...profile.items });
+    await session.createRoom(getPlayerName(), profileLevel(profile), { ...profile.items }, selectedMap);
     history.replaceState({}, '', location.pathname);
   } catch {
     setOnlineError('Không tạo được phòng. Kiểm tra mạng rồi thử lại.');
@@ -912,6 +980,7 @@ function renderKindPicker(): void {
 }
 
 renderKindPicker();
+renderMapPickers();
 editor.setKind(selectedKind);
 refreshProfileBar();
 

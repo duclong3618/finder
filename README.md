@@ -138,3 +138,13 @@ docker compose up -d --build
 ```
 
 Máy chủ nghe theo biến `PORT` (mặc định 8000). Colyseus dùng chung cổng HTTP nên không cần mở thêm cổng.
+
+## Bản đồ & vật cản
+
+Có 3 sân đấu trong `shared/maps.ts`, chọn ở sảnh chính (offline) hoặc trong sảnh chờ phòng (chủ phòng chọn, cả hai dùng chung):
+
+- **Sân Cổ**: sàn đá rộng, không vật cản.
+- **Rừng Sương**: cây và đá chắn sân.
+- **Hang Lửa**: tinh thạch và đá đỏ giữa hang.
+
+Vật cản chặn đường đi, cú lướt, đòn đẩy lùi và tên bay. Màu sàn, tường và vật cản được vẽ riêng cho từng bản đồ.

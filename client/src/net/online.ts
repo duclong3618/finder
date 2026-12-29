@@ -51,8 +51,8 @@ export class OnlineSession {
   constructor(private cb: OnlineCallbacks) {}
 
   /** Tạo phòng mới (bạn là chủ phòng). Máy chủ sinh mã phòng và gửi trong tin 'lobby'. */
-  async createRoom(name: string, level: number, items: ItemCounts): Promise<void> {
-    const room = await this.client.create('duel', { name, level, items });
+  async createRoom(name: string, level: number, items: ItemCounts, mapId?: string): Promise<void> {
+    const room = await this.client.create('duel', { name, level, items, mapId });
     this.attach(room);
   }
 
@@ -150,6 +150,11 @@ export class OnlineSession {
 
   setReady(value: boolean): void {
     this.room?.send('ready', { value });
+  }
+
+  /** Chủ phòng đổi bản đồ sân đấu trong sảnh chờ. */
+  setMap(id: string): void {
+    this.room?.send('map', { id });
   }
 
   startMatch(): void {

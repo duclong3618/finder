@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getMap, type PropKind } from '../../../shared/maps';
 
 type Palette = Record<string, string>;
 
@@ -38,11 +39,112 @@ export function makePixelTexture(
 
 /* ---------- Mặt sàn đấu ---------- */
 
-export function makeGround(scene: Phaser.Scene): void {
+interface GroundTheme {
+  base: string;
+  floor: string[];
+  checker: string;
+  flecks: string[];
+  path: string;
+  haloRgb: string;
+  ringDark: string;
+  ringMain: string;
+  ringSoft: string;
+  ringMid: string;
+  ringCore: string;
+  ringCore2: string;
+  runeA: string;
+  runeB: string;
+  star: string;
+  core: string;
+  cross: string;
+  grass: string[];
+  pebbles: string[];
+  flowers: string[];
+  wallBg: string;
+  bricks: string[];
+}
+
+const GROUND_THEMES: Record<string, GroundTheme> = {
+  arena: {
+    base: '#232844',
+    floor: ['#333a5d', '#2f3658', '#2b3253', '#363e63', '#30375a', '#2d3456', '#353d62'],
+    checker: '#2a3152',
+    flecks: ['#3c446c', '#272d4c', '#404a75', '#485282'],
+    path: 'rgba(130,150,220,0.055)',
+    haloRgb: '95,140,230',
+    ringDark: 'rgba(8,10,28,0.4)',
+    ringMain: 'rgba(132,158,238,0.36)',
+    ringSoft: 'rgba(196,214,255,0.14)',
+    ringMid: 'rgba(132,158,238,0.2)',
+    ringCore: 'rgba(95,214,255,0.24)',
+    ringCore2: 'rgba(95,214,255,0.12)',
+    runeA: 'rgba(143,232,255,0.55)',
+    runeB: 'rgba(131,148,220,0.4)',
+    star: 'rgba(170,196,255,0.18)',
+    core: 'rgba(95,214,255,0.22)',
+    cross: 'rgba(130,150,220,0.2)',
+    grass: ['#2c6e63', '#358374', '#27605a', '#3d917f'],
+    pebbles: ['#474f7a', '#3d4469', '#555f8f'],
+    flowers: ['#f0c45c', '#f3ecff', '#ff8ad8'],
+    wallBg: '#171930',
+    bricks: ['#2c3157', '#272c4f', '#343a64', '#2a2f54', '#303663'],
+  },
+  forest: {
+    base: '#1d3026',
+    floor: ['#2b4a36', '#284434', '#243f30', '#2f5039', '#2a4735', '#274234', '#2d4c38'],
+    checker: '#25402f',
+    flecks: ['#356046', '#223c2d', '#3b6a4d', '#44785a'],
+    path: 'rgba(150,220,160,0.06)',
+    haloRgb: '95,210,140',
+    ringDark: 'rgba(6,18,12,0.4)',
+    ringMain: 'rgba(130,225,160,0.34)',
+    ringSoft: 'rgba(205,250,220,0.14)',
+    ringMid: 'rgba(130,225,160,0.2)',
+    ringCore: 'rgba(150,255,190,0.26)',
+    ringCore2: 'rgba(150,255,190,0.12)',
+    runeA: 'rgba(180,255,200,0.55)',
+    runeB: 'rgba(140,200,160,0.4)',
+    star: 'rgba(190,255,215,0.18)',
+    core: 'rgba(150,255,190,0.22)',
+    cross: 'rgba(150,220,170,0.2)',
+    grass: ['#3a8f5a', '#4aa66a', '#2f7a52', '#5ab878'],
+    pebbles: ['#3d5a48', '#354d3e', '#48684f'],
+    flowers: ['#f0c45c', '#f3ecff', '#ff8ad8'],
+    wallBg: '#13231b',
+    bricks: ['#234231', '#1f3a2b', '#2a4c38', '#224030', '#274836'],
+  },
+  lava: {
+    base: '#26161f',
+    floor: ['#3a2229', '#351e26', '#301a22', '#40262d', '#382027', '#341c24', '#3e242b'],
+    checker: '#2c1720',
+    flecks: ['#4a2a30', '#28141c', '#5a3034', '#6a3a38'],
+    path: 'rgba(255,150,90,0.06)',
+    haloRgb: '255,120,70',
+    ringDark: 'rgba(20,6,8,0.45)',
+    ringMain: 'rgba(255,140,90,0.32)',
+    ringSoft: 'rgba(255,210,170,0.14)',
+    ringMid: 'rgba(255,140,90,0.18)',
+    ringCore: 'rgba(255,190,90,0.28)',
+    ringCore2: 'rgba(255,190,90,0.12)',
+    runeA: 'rgba(255,200,120,0.6)',
+    runeB: 'rgba(230,140,100,0.42)',
+    star: 'rgba(255,190,150,0.18)',
+    core: 'rgba(255,160,90,0.22)',
+    cross: 'rgba(255,160,110,0.2)',
+    grass: ['#7a3a2a', '#8a4430', '#6a2e24', '#9a5238'],
+    pebbles: ['#5a3a46', '#4d303c', '#6b4550'],
+    flowers: ['#ffb347', '#ff7b54', '#ffe28a'],
+    wallBg: '#1a0f16',
+    bricks: ['#3a222c', '#331d26', '#452a34', '#38202a', '#3f2630'],
+  },
+};
+
+export function makeGround(scene: Phaser.Scene, mapId: string = 'arena'): void {
   const W = 640;
   const H = 360;
   const T = 16;
-  const tex = scene.textures.createCanvas('ground', W, H);
+  const theme = GROUND_THEMES[mapId] ?? GROUND_THEMES.arena;
+  const tex = scene.textures.createCanvas(`ground-${mapId}`, W, H);
   if (!tex) return;
   const g = tex.getContext();
 
@@ -53,16 +155,16 @@ export function makeGround(scene: Phaser.Scene): void {
   };
   const pick = <T>(arr: T[]): T => arr[Math.floor(rnd() * arr.length)];
 
-  g.fillStyle = '#232844';
+  g.fillStyle = theme.base;
   g.fillRect(0, 0, W, H);
 
   // Gạch đá kiểu bàn cờ mờ, có vân và vết nứt nhỏ
-  const floorCols = ['#333a5d', '#2f3658', '#2b3253', '#363e63', '#30375a', '#2d3456', '#353d62'];
+  const floorCols = theme.floor;
   for (let ty = 0; ty < H; ty += T) {
     const row = ty / T;
     for (let tx = 0; tx < W; tx += T) {
       const checker = (tx / T + row) % 2 === 0;
-      g.fillStyle = checker ? pick(floorCols) : '#2a3152';
+      g.fillStyle = checker ? pick(floorCols) : theme.checker;
       g.fillRect(tx, ty, T, T);
       g.fillStyle = 'rgba(255,255,255,0.045)';
       g.fillRect(tx + 1, ty + 1, T - 2, 1);
@@ -70,7 +172,7 @@ export function makeGround(scene: Phaser.Scene): void {
       g.fillRect(tx, ty + T - 1, T, 1);
       g.fillRect(tx + T - 1, ty, 1, T);
       if (rnd() < 0.45) {
-        g.fillStyle = pick(['#3c446c', '#272d4c', '#404a75', '#485282']);
+        g.fillStyle = pick(theme.flecks);
         g.fillRect(tx + 2 + Math.floor(rnd() * 10), ty + 3 + Math.floor(rnd() * 9), 2, 2);
       }
       if (rnd() < 0.07) {
@@ -88,7 +190,7 @@ export function makeGround(scene: Phaser.Scene): void {
   }
 
   // Hai lối đi sáng nhẹ hình chữ thập
-  g.fillStyle = 'rgba(130,150,220,0.055)';
+  g.fillStyle = theme.path;
   g.fillRect(28, 160, 584, 40);
   g.fillRect(300, 24, 40, 312);
 
@@ -104,19 +206,19 @@ export function makeGround(scene: Phaser.Scene): void {
 
   // Quầng sáng xanh giữa sân (nhẹ, không lấn nhân vật)
   const halo = g.createRadialGradient(cx, cy, 4, cx, cy, 86);
-  halo.addColorStop(0, 'rgba(95,140,230,0.13)');
-  halo.addColorStop(0.6, 'rgba(95,140,230,0.04)');
-  halo.addColorStop(1, 'rgba(95,140,230,0)');
+  halo.addColorStop(0, `rgba(${theme.haloRgb},0.13)`);
+  halo.addColorStop(0.6, `rgba(${theme.haloRgb},0.04)`);
+  halo.addColorStop(1, `rgba(${theme.haloRgb},0)`);
   g.fillStyle = halo;
   g.fillRect(cx - 88, cy - 88, 176, 176);
 
   // Huy hiệu đấu trường: nhỏ, mảnh và mờ hơn
-  ring(72, 'rgba(8,10,28,0.4)', 3);
-  ring(69, 'rgba(132,158,238,0.36)', 1);
-  ring(67, 'rgba(196,214,255,0.14)', 1);
-  ring(48, 'rgba(132,158,238,0.2)', 1);
-  ring(22, 'rgba(95,214,255,0.24)', 1);
-  ring(18, 'rgba(95,214,255,0.12)', 1);
+  ring(72, theme.ringDark, 3);
+  ring(69, theme.ringMain, 1);
+  ring(67, theme.ringSoft, 1);
+  ring(48, theme.ringMid, 1);
+  ring(22, theme.ringCore, 1);
+  ring(18, theme.ringCore2, 1);
 
   // Vạch rune 12 hướng
   for (let i = 0; i < 12; i++) {
@@ -125,7 +227,7 @@ export function makeGround(scene: Phaser.Scene): void {
     const y1 = Math.round(cy + Math.sin(a) * 53);
     const x2 = Math.round(cx + Math.cos(a) * 62);
     const y2 = Math.round(cy + Math.sin(a) * 62);
-    g.fillStyle = i % 3 === 0 ? 'rgba(143,232,255,0.55)' : 'rgba(131,148,220,0.4)';
+    g.fillStyle = i % 3 === 0 ? theme.runeA : theme.runeB;
     g.fillRect(x1 - 1, y1 - 1, 2, 2);
     g.fillRect(x2 - 1, y2 - 1, 2, 2);
   }
@@ -133,7 +235,7 @@ export function makeGround(scene: Phaser.Scene): void {
   // Ngôi sao 8 cánh mờ trong huy hiệu
   g.save();
   g.translate(cx, cy);
-  g.strokeStyle = 'rgba(170,196,255,0.18)';
+  g.strokeStyle = theme.star;
   g.lineWidth = 1;
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
@@ -143,7 +245,7 @@ export function makeGround(scene: Phaser.Scene): void {
     g.lineTo(Math.cos(a) * 56, Math.sin(a) * 56);
     g.stroke();
   }
-  g.strokeStyle = 'rgba(95,214,255,0.22)';
+  g.strokeStyle = theme.core;
   g.beginPath();
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -156,7 +258,7 @@ export function makeGround(scene: Phaser.Scene): void {
   g.stroke();
   g.restore();
 
-  g.fillStyle = 'rgba(130,150,220,0.2)';
+  g.fillStyle = theme.cross;
   g.fillRect(cx - 68, cy - 1, 136, 1);
   g.fillRect(cx - 1, cy - 68, 1, 136);
 
@@ -183,31 +285,31 @@ export function makeGround(scene: Phaser.Scene): void {
     if (Math.hypot(x - 510, y - 200) < 26) continue;
     const kindRoll = rnd();
     if (kindRoll < 0.45) {
-      g.fillStyle = pick(['#2c6e63', '#358374', '#27605a', '#3d917f']);
+      g.fillStyle = pick(theme.grass);
       g.fillRect(x, y, 2, 3);
       g.fillRect(x + 2, y - 1, 2, 4);
       g.fillRect(x - 2, y + 1, 2, 2);
     } else if (kindRoll < 0.8) {
-      g.fillStyle = pick(['#474f7a', '#3d4469', '#555f8f']);
+      g.fillStyle = pick(theme.pebbles);
       g.fillRect(x, y, 3, 2);
       g.fillRect(x + 1, y - 1, 2, 1);
     } else {
-      g.fillStyle = pick(['#3a7d6d', '#4a8f7c']);
+      g.fillStyle = pick(theme.grass);
       g.fillRect(x, y, 1, 4);
-      g.fillStyle = pick(['#f0c45c', '#f3ecff', '#ff8ad8']);
+      g.fillStyle = pick(theme.flowers);
       g.fillRect(x - 1, y - 2, 3, 2);
     }
   }
 
   // Tường đá quanh sân
   const BAND = 18;
-  g.fillStyle = '#171930';
+  g.fillStyle = theme.wallBg;
   g.fillRect(0, 0, W, BAND);
   g.fillRect(0, H - BAND, W, BAND);
   g.fillRect(0, 0, BAND, H);
   g.fillRect(W - BAND, 0, BAND, H);
 
-  const brickCols = ['#2c3157', '#272c4f', '#343a64', '#2a2f54', '#303663'];
+  const brickCols = theme.bricks;
   for (let by = 0; by + 9 <= BAND; by += 9) {
     for (let bx = 0; bx < W; bx += 20) {
       const off = by > 0 ? 10 : 0;
@@ -523,4 +625,41 @@ export function makePxTexture(scene: Phaser.Scene): void {
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 2, 2);
   tex.refresh();
+}
+
+/* ---------- Vật cản trang trí theo bản đồ ---------- */
+
+const PROP_ART: Record<PropKind, { rows: string[]; palette: Palette }> = {
+  tree: {
+    rows: ['..hggg..', '.hggggg.', 'hgggkggg', '.gggggg.', '..gggg..', '...kk...', '...kk...', '...kk...'],
+    palette: { g: '#2f9a63', h: '#54c987', k: '#6b4526' },
+  },
+  rock: {
+    rows: ['........', '..hggg..', '.hggggg.', 'hgggkggg', 'gggggggg', '.gggggg.', '..gggg..', '........'],
+    palette: { g: '#8f97bd', h: '#b3bce0', k: '#5d6488' },
+  },
+  crystal: {
+    rows: ['...h....', '..hgg...', '.hgggg..', '.gggggg.', '..gggg..', '..gkkg..', '..kkkk..', '...kk...'],
+    palette: { g: '#ff8a4a', h: '#ffd08a', k: '#7a3420' },
+  },
+};
+
+function makePropTextures(scene: Phaser.Scene): void {
+  for (const kind of Object.keys(PROP_ART) as PropKind[]) {
+    const key = `prop-${kind}`;
+    if (scene.textures.exists(key)) continue;
+    makePixelTexture(scene, key, PROP_ART[kind].rows, PROP_ART[kind].palette);
+  }
+}
+
+/** Vẽ vật cản của bản đồ (cây, đá, tinh thạch) lên sân. */
+export function drawMapProps(scene: Phaser.Scene, mapId: string): void {
+  const map = getMap(mapId);
+  if (map.obstacles.length === 0) return;
+  makePropTextures(scene);
+  for (const ob of map.obstacles) {
+    const scale = (ob.r * 2.4) / 8;
+    scene.add.ellipse(ob.x, ob.y + ob.r * 0.38, ob.r * 2.1, ob.r * 0.8, 0x000000, 0.3).setDepth(5);
+    scene.add.image(ob.x, ob.y, `prop-${ob.kind}`).setOrigin(0.5, 0.62).setScale(scale).setDepth(6);
+  }
 }
