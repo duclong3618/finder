@@ -1,7 +1,7 @@
 import {
   CANVAS_SIZE,
   GRIP,
-  MAX_INK,
+  beautyScore,
   MIN_INK,
   MIN_LENGTH,
   weaponStats,
@@ -13,9 +13,8 @@ export interface DrawState {
   kind: WeaponKind;
   inkPx: number;
   lengthPx: number;
-  inkRatio: number;
+  beauty: number;
   valid: boolean;
-  full: boolean;
   stats: WeaponStats | null;
   color: number;
   colorCss: string;
@@ -141,7 +140,6 @@ export class DrawEditor {
         const idx = py * S + px;
         if (pen) {
           if (this.mask[idx]) continue;
-          if (this.inkCount >= MAX_INK) continue;
           this.mask[idx] = 1;
           this.inkCount++;
           this.ctx.fillStyle = this.color;
@@ -417,15 +415,15 @@ export class DrawEditor {
     }
     const inkPx = this.inkCount;
     const valid = inkPx >= MIN_INK && lengthPx >= MIN_LENGTH;
-    const stats = valid ? weaponStats(lengthPx, inkPx, this.kind) : null;
+    const beauty = beautyScore(this.ctx.getImageData(0, 0, S, S).data);
+    const stats = valid ? weaponStats(lengthPx, beauty, this.kind) : null;
     const colorCss = this.dominantColor();
     return {
       kind: this.kind,
       inkPx,
       lengthPx,
-      inkRatio: inkPx / MAX_INK,
+      beauty,
       valid,
-      full: inkPx >= MAX_INK,
       stats,
       color: cssToInt(colorCss),
       colorCss,

@@ -63,7 +63,7 @@ function setupRoutes(app: express.Application): void {
 }
 
 const gameServer = new Server({
-  transport: new WebSocketTransport(),
+  transport: new WebSocketTransport({ maxPayload: 128 * 1024 }),
   express: setupRoutes,
 });
 

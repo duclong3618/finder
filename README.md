@@ -8,6 +8,8 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 
 Đã có:
 
+- **Âm thanh:** tiếng chiêu, trúng đòn, đạo cụ, thắng/thua tổng hợp bằng WebAudio (`client/src/game/sound.ts`); nút 🔊 ở cạnh dưới để tắt/bật, lựa chọn lưu trên máy.
+
 - **7 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**
 
   | Loại | Chức nghiệp | Nội tại | Chiêu thường (J / K / L) | Chiêu cuối (U) |
@@ -24,10 +26,10 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   Phím máy tính: WASD / mũi tên để đi, **J K L U** hoặc **1 2 3 4** để đánh, **Z X C** dùng đạo cụ. Điện thoại: chạm nửa trái màn hình để đi (cần ảo hiện ngay chỗ ngón tay), 4 nút chiêu ở nửa phải (nút to nhất là đòn thường), 3 nút đạo cụ ở hàng trên; có rung phản hồi, vòng sáng khi bấm trúng nút và nút toàn màn hình ở góc phải trên.
 
 - **Sảnh chọn loại vũ khí:** 7 thẻ (Kiếm, Cung, Rìu, Giáo, Đinh ba, Ngựa đồng, Trọng kích) kèm mô tả chiêu và nội tại. Lựa chọn lưu trên máy (`localStorage`, khóa `sd4n_kind_v1`).
-- **Vẽ vũ khí:** khung vẽ 128×128 có điểm cầm, hình mờ gợi ý theo loại, 8 màu, 3 cỡ nét, tẩy, hoàn tác, xóa hết, **mẫu vẽ theo loại đang chọn**, giới hạn mực. Bản vẽ lưu trên máy (`sd4n_weapon_v1`).
-- **Chỉ số tính từ hình vẽ** (mọi chỉ số chỉ lệch ±20% so với mức chuẩn):
+- **Vẽ vũ khí:** khung vẽ 128×128 có điểm cầm, hình mờ gợi ý theo loại, 8 màu, 3 cỡ nét, tẩy, hoàn tác, xóa hết, **mẫu vẽ theo loại đang chọn**, mực không giới hạn. Bản vẽ lưu trên máy (`sd4n_weapon_v1`).
+- **Chỉ số tính từ hình vẽ** (lệch ±20% so với mức chuẩn, riêng sát thương tối đa +40%):
   - Dài → tầm đánh xa hơn, hồi đòn lâu hơn.
-  - Nhiều mực → sát thương và đẩy lùi cao hơn, đi chậm hơn.
+  - Vẽ càng đẹp (nhiều màu, đối xứng, liền nét, có hình dáng) → sát thương (-20%..+40%) và đẩy lùi cao hơn.
   - Màu chủ đạo chỉ đổi màu hiệu ứng chiêu.
   - Máu tối đa theo loại (Cung 102, Kiếm/Giáo/Ngựa đồng 120, Đinh ba 126, Rìu 132, Trọng kích 138).
 - **Cấp độ nhân vật + cửa hàng + đạo cụ:**
@@ -52,7 +54,7 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   - Sau trận: **Đấu lại** (về sảnh, chủ phòng bắt đầu ván mới) hoặc **Về sảnh chờ**.
   - **Vào lại khi mất mạng:** mất kết nối được giữ ghế 12 giây; tự vào lại và nhận lại trạng thái trận (`resume`), tải lại trang giữa trận cũng tự vào lại nhờ mã phiên trong `sessionStorage`.
 
-Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, Pháp sư, âm thanh, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
+Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, Pháp sư (online), nhạc nền, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
 
 ## Công nghệ
 

@@ -1,5 +1,6 @@
 // Hiệu ứng và bản đồ cho chế độ Đánh quái (vẽ bằng code, không cần file ảnh).
 import Phaser from 'phaser';
+import { sfx } from './sound';
 
 const ADD = Phaser.BlendModes.ADD;
 const R = Phaser.Math.Between;
@@ -14,6 +15,7 @@ export function burst(s: Phaser.Scene, x: number, y: number, color: number, n = 
 }
 
 export function ring(s: Phaser.Scene, x: number, y: number, r: number, color: number): void {
+  sfx('slam');
   const glow = s.add.circle(x, y, r, color, 0.18).setBlendMode(ADD).setDepth(8).setScale(0.3);
   const edge = s.add.circle(x, y, r).setStrokeStyle(2, 0xffffff, 0.55).setDepth(8).setScale(0.2);
   s.tweens.add({ targets: [glow, edge], scale: 1, alpha: 0, duration: 300, ease: 'Quad.out',
@@ -22,6 +24,7 @@ export function ring(s: Phaser.Scene, x: number, y: number, r: number, color: nu
 }
 
 export function slash(s: Phaser.Scene, x: number, y: number, angle: number, r: number, color: number): void {
+  sfx('slash');
   const g = s.add.graphics({ x, y }).setBlendMode(ADD).setDepth(9).setRotation(angle - 0.9);
   [[7, color, 0.2], [3, color, 0.5], [1.5, 0xffffff, 0.75]].forEach(([w, c, al]) => {
     g.lineStyle(w, c, al).beginPath().arc(0, 0, r, -0.8, 0.8).strokePath();

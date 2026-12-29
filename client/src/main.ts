@@ -54,6 +54,7 @@ import {
 import { PvpScene, type PvpSceneData } from './game/PvpScene';
 import { OnlineSession } from './net/online';
 import { DrawEditor, type DrawState } from './ui/drawEditor';
+import { sfx } from './game/sound';
 
 const STORAGE_KEY = 'sd4n_weapon_v1';
 const NAME_KEY = 'sd4n_name_v1';
@@ -207,9 +208,9 @@ for (const def of STAT_ROWS) {
 }
 
 function onState(s: DrawState): void {
-  inkFill.style.width = `${Math.min(100, Math.round(s.inkRatio * 100))}%`;
-  inkPct.textContent = `${Math.round(s.inkRatio * 100)}%`;
-  inkMeter?.classList.toggle('full', s.full);
+  inkFill.style.width = `${Math.round(s.beauty * 100)}%`;
+  inkPct.textContent = `${Math.round(s.beauty * 100)}%`;
+  inkMeter?.classList.toggle('full', s.beauty >= 0.9);
 
   for (const def of STAT_ROWS) {
     const ref = barRefs.get(def.key);
@@ -228,7 +229,7 @@ function onState(s: DrawState): void {
 
   warnEl.textContent = s.valid
     ? `Cấp ${profileLevel(profile)}: +${Math.round((levelFromXp(profile.xp).level - 1) * 2)}% máu, +${levelFromXp(profile.xp).level - 1}% sát thương. Đạo cụ không tốn khi tập offline.`
-    : 'Vẽ vũ khí dài hơn và thêm mực để vào đấu.';
+    : 'Vẽ vũ khí dài hơn và tô thêm để vào đấu.';
   fightBtn.disabled = !s.valid;
 }
 
@@ -334,6 +335,7 @@ function showPvpStatus(text: string): void {
 }
 
 function showResult(r: ArenaResult): void {
+  sfx('win');
   const rew = rewardFor('win', false);
   const res = addReward(profile, rew);
   let line = `Thời gian ${r.timeSec.toFixed(1)} giây · ${r.hits} đòn · ${r.damage} sát thương`;
@@ -354,7 +356,7 @@ function newGame(): Phaser.Game {
     backgroundColor: '#12101f',
     pixelArt: true,
     roundPixels: true,
-    // Chưa có âm thanh; tắt AudioContext để khỏi lỗi khi đóng sân đấu.
+    // Âm thanh tự tổng hợp ở game/sound.ts nên không dùng AudioContext của Phaser.
     audio: { noAudio: true },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     input: { activePointers: 4 },
@@ -440,6 +442,7 @@ function showPvpEnd(e: EndMsg): void {
   let line = `${reason} · ${e.timeSec.toFixed(1)} giây`;
   if (!pvpAwarded) {
     pvpAwarded = true;
+    if (outcome !== 'draw') sfx(outcome);
     const rew = rewardFor(outcome, true);
     const res = addReward(profile, rew);
     line += ` · +${rew.xp} XP, +${rew.coins} xu`;

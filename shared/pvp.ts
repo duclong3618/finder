@@ -44,7 +44,7 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Ảnh RGBA 128x128 thô nặng 64 KiB, vượt giới hạn gói tin WebSocket.
 // Nén theo đoạn màu liên tiếp: mỗi đoạn 5 byte [số pixel 1..255, r, g, b, a].
 export const WEAPON_PIXELS = CANVAS_SIZE * CANVAS_SIZE;
-export const MAX_WEAPON_PACKED = 32768;
+export const MAX_WEAPON_PACKED = WEAPON_PIXELS * 5;
 
 export function packWeaponRgba(rgba: Uint8Array): Uint8Array | null {
   if (rgba.length !== WEAPON_PIXELS * 4) return null;

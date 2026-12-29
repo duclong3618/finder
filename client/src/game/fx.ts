@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sfx } from './sound';
 import type { WeaponKind } from '../../../shared/weapon';
 
 /** Hiệu ứng chiêu thức dùng chung cho sân offline và sân online 1v1. */
@@ -164,6 +165,7 @@ export function fxSlash(
   kind: WeaponKind,
   ult = false,
 ): void {
+  sfx(ult ? 'ult' : 'slash');
   const accent = accentOf(kind, color);
   const heavy = kind === 'axe' || kind === 'mace';
   const layers = ult ? 4 : heavy ? 2 : 1;
@@ -300,6 +302,7 @@ export function fxThrust(
   kind: WeaponKind,
   ult = false,
 ): void {
+  sfx(ult ? 'ult' : 'thrust');
   const accent = accentOf(kind, color);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
@@ -432,6 +435,7 @@ export function fxSpin(
   kind: WeaponKind,
   ult = false,
 ): void {
+  sfx(ult ? 'ult' : 'spin');
   const accent = accentOf(kind, color);
   glowFlash(scene, x, y, accent, Math.max(1.2, radius / 30), ult ? 0.4 : 0.25, 300, 13);
 
@@ -526,6 +530,7 @@ export function fxSlam(
   color: number,
   kind: WeaponKind,
 ): void {
+  sfx('slam');
   const accent = accentOf(kind, color);
   const water = kind === 'trident';
   const golden = kind === 'horse';
@@ -643,6 +648,7 @@ export function fxRain(
   delay: number,
   color: number,
 ): void {
+  sfx('rain');
   // Vòng báo trước có vạch ngắm và quầng sáng (mảnh, mờ)
   const warn = scene.add.graphics({ x, y }).setDepth(12);
   warn.lineStyle(1.5, 0xffe28a, 0.55);
@@ -746,6 +752,7 @@ export function spawnArrow(
   color: number,
   ult: boolean,
 ): ArrowFx {
+  sfx(ult ? 'ult' : 'shot');
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const len = ult ? 30 : 16;
@@ -901,6 +908,7 @@ export function fxDamageText(scene: Phaser.Scene, amount: number, x: number, y: 
 
 /** Hiệu ứng khi trúng đòn tại chỗ. */
 export function fxHitSpark(scene: Phaser.Scene, x: number, y: number, color: number): void {
+  sfx('hit');
   // Vệt chéo hình chữ X
   const g = scene.add.graphics({ x, y }).setDepth(16);
   g.lineStyle(3, 0xffffff, 0.95);
@@ -926,6 +934,7 @@ export function fxHitSpark(scene: Phaser.Scene, x: number, y: number, color: num
 
 /** Né: vệt lướt và vòng khí. */
 export function fxDodge(scene: Phaser.Scene, x: number, y: number, angle: number): void {
+  sfx('dodge');
   const color = 0x8fe8ff;
   glowFlash(scene, x, y - 8, color, 1.3, 0.5, 240, 14);
   // Vệt lướt theo hướng lộn
@@ -950,6 +959,7 @@ export function fxDodge(scene: Phaser.Scene, x: number, y: number, angle: number
 
 /** Núp: khói mờ và đốm tím tan ra. */
 export function fxHide(scene: Phaser.Scene, x: number, y: number): void {
+  sfx('hide');
   const color = 0xb9a8ff;
   glowFlash(scene, x, y - 10, color, 1.4, 0.4, 320, 14);
   for (let i = 0; i < 6; i++) {
@@ -974,6 +984,7 @@ export function fxHide(scene: Phaser.Scene, x: number, y: number): void {
 
 /** Thuốc: vòng hồi máu xanh và hạt bay lên. */
 export function fxPotion(scene: Phaser.Scene, x: number, y: number): void {
+  sfx('potion');
   const color = 0x69d17a;
   glowFlash(scene, x, y - 10, color, 1.5, 0.55, 380, 14);
   shockRing(scene, x, y - 4, 18, color, 380, 2.5, 13);

@@ -3,8 +3,6 @@
 export const CANVAS_SIZE = 128;
 export const GRIP = { x: 64, y: 112 } as const;
 
-/** Mực tối đa (số điểm ảnh được tô) trong khung vẽ 128x128. */
-export const MAX_INK = 1400;
 export const MIN_INK = 40;
 export const MIN_LENGTH = 14;
 
@@ -23,7 +21,7 @@ export interface WeaponStats {
   hp: number;
 }
 
-/** Mức chuẩn. Mọi chỉ số chỉ lệch trong khoảng +-20% so với mức này. */
+/** Mức chuẩn. Chỉ số lệch +-20% so với mức này, riêng sát thương tối đa +40%. */
 export const BASE_STATS: WeaponStats = {
   range: 34,
   cooldown: 0.5,
@@ -49,9 +47,72 @@ export function lengthFactor(lengthPx: number): number {
   return clamp01((lengthPx - MIN_LENGTH) / (GRIP.y - 12 - MIN_LENGTH));
 }
 
-/** 0 = ít mực, 1 = đầy mực. */
-export function inkFactor(inkPx: number): number {
-  return clamp01(inkPx / MAX_INK);
+/**
+ * Chấm độ đẹp 0..1 từ ảnh RGBA 128x128. Máy không hiểu thẩm mỹ, chỉ đo vài dấu hiệu:
+ * phối nhiều màu, đối xứng trái/phải, nét liền một khối, có hình dáng (không tô kín), đủ chi tiết.
+ */
+export function beautyScore(data: Uint8Array | Uint8ClampedArray): number {
+  const N = CANVAS_SIZE;
+  const on = (i: number): boolean => data[i * 4 + 3] > 127;
+  const colors = new Map<number, number>();
+  let ink = 0;
+  let mirrored = 0;
+  let minX = N, maxX = 0, minY = N, maxY = 0;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      if (!on(i)) continue;
+      ink++;
+      const key = (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2];
+      colors.set(key, (colors.get(key) ?? 0) + 1);
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+  }
+  if (ink === 0) return 0;
+  // Đối xứng quanh trục giữa của chính hình vẽ (lệch 2 px vẫn tính).
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (!on(y * N + x)) continue;
+      const m = minX + maxX - x;
+      for (let d = -2; d <= 2; d++) {
+        if (m + d >= 0 && m + d < N && on(y * N + m + d)) {
+          mirrored++;
+          break;
+        }
+      }
+    }
+  }
+  // Khối liền lớn nhất (chấm rải rác bị trừ điểm).
+  const seen = new Uint8Array(N * N);
+  let biggest = 0;
+  for (let start = 0; start < N * N; start++) {
+    if (seen[start] || !on(start)) continue;
+    seen[start] = 1;
+    const stack = [start];
+    let size = 0;
+    while (stack.length) {
+      const i = stack.pop()!;
+      size++;
+      const x = i % N;
+      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
+        if (j >= 0 && j < N * N && !seen[j] && on(j)) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+    biggest = Math.max(biggest, size);
+  }
+  const palette = [...colors.values()].filter((c) => c >= ink * 0.03).length;
+  const fill = ink / ((maxX - minX + 1) * (maxY - minY + 1));
+  // Tô kín khung chữ nhật thì gần như không có hình dáng.
+  const shape = clamp01((0.95 - fill) / 0.35);
+  const detail = clamp01(ink / 700);
+  const score =
+    0.4 * clamp01((palette - 1) / 3) + 0.3 * (mirrored / ink) + 0.3 * clamp01((biggest / ink - 0.5) / 0.5);
+  const clean = 0.3 + 0.7 * (biggest / ink);
+  return clamp01(score * (0.3 + 0.7 * shape) * (0.4 + 0.6 * detail) * clean);
 }
 
 /* ---------- Loại vũ khí ---------- */
@@ -149,18 +210,18 @@ export function normalizeKind(raw: unknown): WeaponKind {
 /**
  * Tính chỉ số từ hình vẽ.
  * Dài -> tầm xa, ra đòn chậm. Ngắn -> ra đòn nhanh.
- * Nhiều mực -> sát thương và đẩy lùi cao, đi chậm. Ít mực -> đi nhanh, sát thương thấp.
+ * Vẽ càng đẹp (beauty 0..1) -> sát thương (-20%..+40%) và đẩy lùi (-20%..+20%) càng cao. Mực không giới hạn.
  * Máu tối đa lấy theo loại vũ khí.
  */
-export function weaponStats(lengthPx: number, inkPx: number, kind: WeaponKind = 'sword'): WeaponStats {
+export function weaponStats(lengthPx: number, beauty: number, kind: WeaponKind = 'sword'): WeaponStats {
   const L = lengthFactor(lengthPx);
-  const I = inkFactor(inkPx);
+  const B = clamp01(beauty);
   return {
     range: BASE_STATS.range * (1 - STAT_LIMIT + 2 * STAT_LIMIT * L),
     cooldown: BASE_STATS.cooldown * (1 - STAT_LIMIT + 2 * STAT_LIMIT * L),
-    damage: BASE_STATS.damage * (1 - STAT_LIMIT + 2 * STAT_LIMIT * I),
-    knockback: BASE_STATS.knockback * (1 - STAT_LIMIT + 2 * STAT_LIMIT * I),
-    speed: BASE_STATS.speed * (1 + STAT_LIMIT - 2 * STAT_LIMIT * I),
+    damage: BASE_STATS.damage * (1 - STAT_LIMIT + 3 * STAT_LIMIT * B),
+    knockback: BASE_STATS.knockback * (1 - STAT_LIMIT + 2 * STAT_LIMIT * B),
+    speed: BASE_STATS.speed,
     hp: Math.round(BASE_STATS.hp * KIND_INFO[kind].hpMul),
   };
 }
@@ -693,6 +754,6 @@ export function analyzeWeaponPixels(
     lengthPx: length,
     color,
     valid,
-    stats: valid ? weaponStats(length, ink, kind) : null,
+    stats: valid ? weaponStats(length, beautyScore(data), kind) : null,
   };
 }

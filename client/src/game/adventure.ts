@@ -13,6 +13,7 @@ import {
   skillLabel,
 } from './touch';
 import { addRun } from './rank';
+import { sfx } from './sound';
 import { buildMap, ring, slash, burst, damageText, trail } from './vfx';
 
 type Kind = 'arc' | 'shot' | 'dash' | 'area';
@@ -197,6 +198,7 @@ class Adventure extends Phaser.Scene {
       ring(this, x, y, 8, s.color);
       this.time.delayedCall(450, () => { ring(this, x, y, r, s.color); this.hurt(x, y, r, dmg); this.cameras.main.shake(150, 0.01); });
     } else {
+      sfx('shot');
       for (let i = 0; i < s.n!; i++) {
         const b = a + (i - (s.n! - 1) / 2) * 0.22;
         const img = this.add.circle(h.x, h.y, s.r / 2, s.color).setDepth(7);
@@ -250,10 +252,11 @@ class Adventure extends Phaser.Scene {
         } });
       }
       if (dist > 14) { m.img.x += Math.cos(a) * d.speed * dt; m.img.y += Math.sin(a) * d.speed * dt; }
-      else if (m.hit > 900) { m.hit = 0; this.hp -= d.dmg; this.cameras.main.shake(80, 0.006); }
+      else if (m.hit > 900) { sfx('hit'); m.hit = 0; this.hp -= d.dmg; this.cameras.main.shake(80, 0.006); }
     }
     this.hud.setText(`${c.name} · HP ${Math.max(0, Math.ceil(this.hp))} · Đợt ${this.wave}`);
     if (this.hp <= 0) {
+      sfx('lose');
       addRun({ cls: c.name, weapon: this.w.name, wave: this.wave, kills: this.kills });
       this.text(240, 130, `Bạn gục ở đợt ${this.wave}\nChạm để chơi lại`, 16).setAlign('center');
       this.time.delayedCall(600, () => this.input.once('pointerdown', () => {
