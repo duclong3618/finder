@@ -431,15 +431,43 @@ export class DrawEditor {
       R(51, 36, 26, 4, '#4a5270'); R(58, 16, 3, 24, '#f0c45c'); R(67, 16, 3, 24, '#f0c45c');
       R(62, 8, 4, 8, '#cfd8ea'); R(46, 24, 5, 8, '#cfd8ea'); R(77, 24, 5, 8, '#cfd8ea');
     } else if (this.kind === 'mage') {
-      R(62, 42, 4, 76, '#6b4529'); R(62, 42, 1, 76, '#8a5f3a');
+      // Trượng phép: thân gỗ chạm vàng, vòng trăng ôm viên ngọc tím phát sáng.
+      const disc = (cx: number, cy: number, r: number, c: string): void => {
+        for (let yy = -r; yy <= r; yy++) {
+          for (let xx = -r; xx <= r; xx++) {
+            if (xx * xx + yy * yy <= r * r) R(cx + xx, cy + yy, 1, 1, c);
+          }
+        }
+      };
+      // Thân trượng
+      R(62, 42, 4, 76, '#6b4529'); R(62, 42, 1, 76, '#8a5f3a'); R(65, 42, 1, 76, '#4a2f1c');
       for (const y of [58, 68, 78, 88, 98]) R(62, y, 4, 2, '#4a2f1c');
-      R(56, 36, 16, 6, '#f0c45c'); R(56, 36, 16, 1, '#ffe08a'); R(56, 40, 16, 2, '#c79a3a');
-      R(59, 118, 10, 4, '#c79a3a'); R(60, 118, 8, 2, '#f0c45c');
-      R(54, 14, 20, 20, '#9b6be0'); R(58, 10, 12, 6, '#c9a7ff');
-      R(58, 16, 4, 12, '#e0c3ff'); R(68, 18, 3, 6, '#5a4fcf');
-      R(62, 2, 4, 10, '#c9a7ff'); R(63, 0, 2, 4, '#fff5d6');
-      R(51, 20, 3, 8, '#9be7ff'); R(74, 20, 3, 8, '#9be7ff');
-      R(60, 20, 8, 8, '#9be7ff'); R(62, 22, 4, 4, '#ffffff');
+      // Đai vàng dưới đầu trượng + viên ngọc nhỏ
+      R(55, 38, 18, 5, '#f0c45c'); R(55, 38, 18, 1, '#ffe08a'); R(55, 41, 18, 2, '#c79a3a');
+      R(62, 37, 4, 4, '#9be7ff'); R(63, 38, 2, 1, '#ffffff');
+      // Đuôi trượng
+      R(59, 114, 10, 4, '#c79a3a'); R(60, 114, 8, 2, '#f0c45c'); R(62, 112, 4, 2, '#f0c45c');
+      // Vòng trăng vàng ôm quanh ngọc
+      for (let a = 0; a < Math.PI * 2; a += 0.07) {
+        const px = Math.cos(a), py = Math.sin(a);
+        const c = py < -0.35 ? '#ffe08a' : py > 0.45 ? '#c79a3a' : '#f0c45c';
+        R(64 + px * 14 - 1, 23 + py * 14 - 1, 3, 3, c);
+      }
+      // Hai mấu vàng hai bên và mũi nhọn trên đỉnh
+      R(47, 22, 3, 9, '#f0c45c'); R(48, 17, 3, 6, '#ffe08a'); R(48, 17, 2, 2, '#fff5d6');
+      R(78, 22, 3, 9, '#f0c45c'); R(77, 17, 3, 6, '#ffe08a'); R(78, 17, 2, 2, '#fff5d6');
+      R(63, 5, 2, 5, '#f0c45c'); R(63, 3, 2, 2, '#fff5d6');
+      // Viên ngọc tím nhiều lớp sáng
+      disc(64, 23, 10, '#4f3bb0');
+      disc(64, 23, 9, '#7a5cf0');
+      disc(64, 23, 6, '#c9a7ff');
+      disc(62, 21, 3, '#f3e8ff');
+      R(61, 20, 2, 2, '#ffffff');
+      // Đốm sáng lấp lánh
+      R(44, 32, 1, 3, '#9be7ff'); R(43, 33, 3, 1, '#9be7ff');
+      R(82, 32, 1, 3, '#c9a7ff'); R(81, 33, 3, 1, '#c9a7ff');
+      R(56, 8, 1, 3, '#fff5d6'); R(55, 9, 3, 1, '#fff5d6');
+      R(73, 10, 1, 2, '#9be7ff');
     } else {
       R(44, 114, 28, 4, '#8a5a22'); R(44, 114, 28, 1, '#f0c45c');
       for (const x of [46, 51, 58, 62]) R(x, 102, 3, 12, '#c98a3a');

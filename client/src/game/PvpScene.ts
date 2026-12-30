@@ -86,6 +86,7 @@ import { UltShow } from './ultShow';
 import { WeaponFly, type FlySource } from './weaponFly';
 import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
+import { weaponPose, type WeaponAnim } from './weaponAnim';
 
 export interface PvpSceneData {
   session: OnlineSession;
@@ -137,7 +138,7 @@ interface Fighter {
   walkFrame: number;
   walkT: number;
   walkToggle: number;
-  swing: { t: number; dur: number; from: number; to: number; base: number } | null;
+  swing: { t: number; dur: number; base: number; anim: WeaponAnim } | null;
   spin: { t: number; base: number } | null;
   flash: number;
   afterT: number;
@@ -786,9 +787,10 @@ export class PvpScene extends Phaser.Scene {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         const kind = f.init.weapon.kind;
-        const wide = ev.ult === true || kind === 'spear';
         const dur = ev.ult ? 0.26 : 0.15;
-        f.swing = { t: dur, dur, from: wide ? -1.6 : -1.3, to: wide ? 1.6 : 1.3, base: ev.angle };
+        const anim: WeaponAnim =
+          kind === 'axe' || kind === 'mace' ? 'chop' : kind === 'spear' || kind === 'trident' ? 'sweep' : 'slash';
+        f.swing = { t: dur, dur, base: ev.angle, anim };
         fxSlash(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true, skillEffectOf(f.init.weapon));
         if (ev.ult) {
           this.cameras.main.shake(150, ev.seat === this.mySeat ? 0.01 : 0.006);
@@ -798,7 +800,8 @@ export class PvpScene extends Phaser.Scene {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         const kind = f.init.weapon.kind;
-        f.swing = { t: 0.12, dur: 0.12, from: -0.2, to: 0.2, base: ev.angle };
+        const anim: WeaponAnim = kind === 'horse' ? 'ram' : 'thrust';
+        f.swing = { t: 0.14, dur: 0.14, base: ev.angle, anim };
         fxThrust(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true, skillEffectOf(f.init.weapon));
         if (ev.ult) {
           this.cameras.main.shake(140, ev.seat === this.mySeat ? 0.009 : 0.005);
@@ -815,12 +818,13 @@ export class PvpScene extends Phaser.Scene {
           this.playUlt(f, ev.angle);
           // Ngựa đồng: Vạn Mã Bôn Đằng — lao xuyên qua đối thủ
           const dur = 0.22;
-          f.swing = { t: dur, dur, from: -1.2, to: 1.2, base: ev.angle };
+          f.swing = { t: dur, dur, base: ev.angle, anim: 'ram' };
           fxSlash(this, f.x, f.y, ev.angle, Math.max(24, f.init.stats.range + 6), 1.3, f.init.weapon.color, kind, true, skillEffectOf(f.init.weapon));
           fxBurst(this, f.x, f.y - 8, 0xffd76a, 12, 1.5);
           this.cameras.main.shake(150, ev.seat === this.mySeat ? 0.011 : 0.006);
         } else {
-          f.swing = { t: 0.16, dur: 0.16, from: -1.0, to: 1.0, base: ev.angle };
+          const dashAnim: WeaponAnim = kind === 'horse' ? 'ram' : kind === 'axe' || kind === 'mace' ? 'chop' : 'slash';
+          f.swing = { t: 0.16, dur: 0.16, base: ev.angle, anim: dashAnim };
           fxSlash(this, f.x, f.y, ev.angle, Math.max(18, f.init.stats.range), 0.8, f.init.weapon.color, kind, false, skillEffectOf(f.init.weapon));
         }
       } else if (ev.k === 'spin') {
@@ -835,7 +839,7 @@ export class PvpScene extends Phaser.Scene {
       } else if (ev.k === 'slam') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
-        f.spin = { t: 0.34, base: f.aim };
+        f.swing = { t: 0.34, dur: 0.34, base: f.aim, anim: 'slam' };
         fxSlam(this, ev.x, ev.y - 4, ev.radius, f.init.weapon.color, f.init.weapon.kind, skillEffectOf(f.init.weapon));
         this.cameras.main.shake(170, ev.seat === this.mySeat ? 0.012 : 0.007);
         if (this.kit[3]?.ult) this.playUlt(f, 0);
@@ -843,7 +847,8 @@ export class PvpScene extends Phaser.Scene {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         const kind = f.init.weapon.kind;
-        f.swing = { t: 0.12, dur: 0.12, from: -0.15, to: 0.15, base: ev.angle };
+        const anim: WeaponAnim = kind === 'mage' ? 'cast' : 'shoot';
+        f.swing = { t: 0.16, dur: 0.16, base: ev.angle, anim };
         const ox = ev.x + Math.cos(ev.angle) * 14;
         const oy = ev.y - 6 + Math.sin(ev.angle) * 10;
         this.arrows.push(
@@ -1115,16 +1120,27 @@ export class PvpScene extends Phaser.Scene {
     const ax = Math.cos(f.aim);
     if (Math.abs(ax) > 0.15) f.body.setFlipX(ax < 0);
 
-    const handX = f.x + ax * 5;
-    const handY = f.y - 6 + Math.sin(f.aim) * 1.5;
+    let handX = f.x + ax * 5;
+    let handY = f.y - 6 + Math.sin(f.aim) * 1.5;
     let wRot = f.aim + Math.PI / 2;
+    let wScale = f.weaponScale;
     if (f.swing) {
       const p = clamp(1 - f.swing.t / f.swing.dur, 0, 1);
-      const e = 1 - (1 - p) * (1 - p);
-      wRot = f.swing.base + Math.PI / 2 + f.swing.from + (f.swing.to - f.swing.from) * e;
+      const pose = weaponPose(f.init.weapon.kind, f.swing.anim, p);
+      const base = f.swing.base;
+      const c = Math.cos(base);
+      const s = Math.sin(base);
+      wRot = f.swing.base + Math.PI / 2 + pose.rot;
+      handX += c * pose.forward - s * pose.side;
+      handY += s * pose.forward + c * pose.side;
+      wScale *= pose.scale;
     } else if (f.spin) {
       const p = clamp(1 - f.spin.t / 0.42, 0, 1);
       wRot = f.spin.base + Math.PI / 2 + p * Math.PI * 4;
+      // Nhịp thở nhẹ của vũ khí khi đứng yên.
+    } else {
+      wRot += Math.sin(this.matchTime * 3 + f.init.seat) * 0.05;
+      handY += Math.sin(this.matchTime * 3 + f.init.seat) * 0.6;
     }
     // Bản vẽ vũ khí bay từ thẻ trong sảnh chờ vào tay khi vào trận.
     const flyPos = f.fly?.step(dt, handX, handY, wRot);
@@ -1138,7 +1154,7 @@ export class PvpScene extends Phaser.Scene {
         f.fly = null;
         f.weapon.setScale(f.weaponScale);
       }
-      f.weapon.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+      f.weapon.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot).setScale(wScale);
     }
 
     // Ẩn mình: gần như tàng hình với đối thủ; núp bụi: đối thủ không thấy, đồng đội thấy mờ.

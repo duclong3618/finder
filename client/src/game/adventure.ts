@@ -17,6 +17,7 @@ import { setMusic, sfx } from './sound';
 import { buildMap, ring, slash, burst, trail } from './vfx';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
+import { weaponPose, type WeaponAnim } from './weaponAnim';
 
 type Kind = 'arc' | 'shot' | 'dash' | 'area';
 interface Skill { name: string; kind: Kind; dmg: number; r: number; cd: number; color: number; n?: number }
@@ -100,6 +101,7 @@ class Adventure extends Phaser.Scene {
   private wave = 0;
   private kills = 0;
   private dir = { x: 1, y: 0 };
+  private atk: { t: number; dur: number; anim: WeaponAnim; base: number } | null = null;
   private joy = { id: -1, x: JOY.x, y: JOY.y, dx: 0, dy: 0 };
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
@@ -143,6 +145,7 @@ class Adventure extends Phaser.Scene {
     for (const [id, m] of Object.entries(MOBS)) makePixelTexture(this, id, m.rows, { g: m.c, k: '#141022' });
     this.hero = this.add.image(240, 140, 'adv-hero').setScale(2.4).setDepth(5);
     this.held = this.add.image(252, 140, 'adv-weapon').setScale(1.8).setDepth(6);
+    this.atk = null;
     this.hp = c.hp;
     this.hud = this.text(240, 12, '');
     this.add.circle(JOY.x, JOY.y, JOY.r, 0xffffff, 0.08).setStrokeStyle(1.2, 0xffffff, 0.22).setDepth(15);
@@ -223,6 +226,14 @@ class Adventure extends Phaser.Scene {
     const near = [...this.mobs].sort((a, b) => Phaser.Math.Distance.BetweenPoints(h, a.img) - Phaser.Math.Distance.BetweenPoints(h, b.img))[0];
     const a = near && s.kind !== 'dash' ? Math.atan2(near.img.y - h.y, near.img.x - h.x) : Math.atan2(this.dir.y, this.dir.x);
     const dmg = s.dmg * this.w.dmg, r = s.r * this.w.reach;
+    // Động tác vũ khí theo nghề và kiểu chiêu.
+    const cls = this.w.cls;
+    const anim: WeaponAnim =
+      s.kind === 'arc' ? (cls === 'mage' ? 'cast' : 'slash')
+        : s.kind === 'dash' ? 'ram'
+          : s.kind === 'area' ? (cls === 'bow' ? 'shoot' : cls === 'mage' ? 'cast' : 'slam')
+            : cls === 'mage' ? 'cast' : 'shoot';
+    this.atk = { t: 0.2, dur: 0.2, anim, base: a };
     if (s.kind === 'arc') {
       const off = k === 0 ? 22 : 0, x = h.x + Math.cos(a) * off, y = h.y + Math.sin(a) * off;
       if (k === 0) slash(this, h.x, h.y, a, r, s.color); else ring(this, x, y, r, s.color);
@@ -267,7 +278,26 @@ class Adventure extends Phaser.Scene {
       h.y = Phaser.Math.Clamp(h.y + y * c.speed * dt, 40, 244);
       h.setFlipX(x < 0);
     }
-    this.held.setPosition(h.x + (h.flipX ? -12 : 12), h.y + 2).setFlipX(h.flipX);
+    // Vũ khí trên tay: nghiêng và đưa ra trước theo động tác.
+    let heldX = h.x + (h.flipX ? -12 : 12);
+    let heldY = h.y + 2;
+    let heldRot = 0;
+    let heldScale = 1.8;
+    if (this.atk) {
+      this.atk.t -= dt;
+      if (this.atk.t <= 0) {
+        this.atk = null;
+      } else {
+        const p = 1 - this.atk.t / this.atk.dur;
+        const pk = this.w.cls === 'rogue' ? 'sword' : this.w.cls;
+        const pose = weaponPose(pk, this.atk.anim, p);
+        heldRot = pose.rot * 0.7;
+        heldX += Math.cos(this.atk.base) * pose.forward;
+        heldY += Math.sin(this.atk.base) * pose.forward;
+        heldScale *= pose.scale;
+      }
+    }
+    this.held.setPosition(heldX, heldY).setFlipX(h.flipX).setAngle((heldRot * 180) / Math.PI).setScale(heldScale);
     [K.J, K.K, K.L, K.U].forEach((key, i) => key.isDown && this.cast(i));
     this.cds = this.cds.map((v, i) => {
       const n = Math.max(0, v - ms);

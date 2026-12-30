@@ -76,6 +76,7 @@ import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
 import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
+import { weaponPose, type WeaponAnim } from './weaponAnim';
 import { WeaponFly, type FlySource } from './weaponFly';
 
 export interface WeaponPayload {
@@ -213,7 +214,7 @@ export class ArenaScene extends Phaser.Scene {
   private totalDamage = 0;
   private ended = false;
 
-  private swing: { t: number; dur: number; from: number; to: number; base: number } | null = null;
+  private swing: { t: number; dur: number; base: number; anim: WeaponAnim } | null = null;
   private lunge = { t: 0, dur: 0.12 };
   private spin = { t: 0, base: 0 };
   private dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true, ult: false };
@@ -787,12 +788,15 @@ export class ArenaScene extends Phaser.Scene {
 
     if (def.id === 'swing' || def.id === 'thrust') {
       const reach = skillReach(kind, def, s);
-      const dur = ult ? 0.26 : def.id === 'thrust' ? 0.12 : 0.15;
+      const dur = ult ? 0.26 : def.id === 'thrust' ? 0.14 : 0.15;
       if (def.id === 'swing') {
-        this.startSwing(ult ? -1.6 : kind === 'spear' ? -1.7 : -1.3, ult ? 1.6 : kind === 'spear' ? 1.7 : 1.3, dur);
+        const anim: WeaponAnim =
+          kind === 'axe' || kind === 'mace' ? 'chop' : kind === 'spear' || kind === 'trident' ? 'sweep' : 'slash';
+        this.startSwing(anim, dur);
         fxSlash(this, this.player.x, this.player.y, angle, reach + 2, ult ? 1.5 : 1.1, this.weapon.color, kind, ult, fxEff);
       } else {
-        this.startSwing(-0.2, 0.2, dur);
+        const anim: WeaponAnim = kind === 'horse' ? 'ram' : 'thrust';
+        this.startSwing(anim, dur);
         this.lunge = { t: dur, dur };
         fxThrust(this, this.player.x, this.player.y, angle, reach, def.halfWidth, this.weapon.color, kind, ult, fxEff);
       }
@@ -824,7 +828,8 @@ export class ArenaScene extends Phaser.Scene {
       };
       if (!noHit) {
         const dur = ult ? 0.22 : 0.16;
-        this.startSwing(-1.2, 1.2, dur);
+        const anim: WeaponAnim = kind === 'horse' ? 'ram' : kind === 'axe' || kind === 'mace' ? 'chop' : 'slash';
+        this.startSwing(anim, dur);
         fxSlash(this, this.player.x, this.player.y, angle, Math.max(18, s.range), ult ? 1.3 : 0.8, this.weapon.color, kind, ult, fxEff);
         if (ult) {
           fxBurst(this, this.player.x, this.player.y - 8, 0xffd76a, 12, 1.5);
@@ -837,11 +842,13 @@ export class ArenaScene extends Phaser.Scene {
     } else if (def.id === 'spin' || def.id === 'slam') {
       const radius = def.radius(s);
       const dur = def.id === 'slam' ? 0.34 : 0.42;
-      this.spin = { t: dur, base: angle };
       if (def.id === 'slam') {
+        // Đập đất: giơ cao rồi bổ thẳng xuống.
+        this.startSwing('slam', dur);
         fxSlam(this, this.player.x, this.player.y - 4, radius, this.weapon.color, kind, fxEff);
         this.cameras.main.shake(170, 0.012);
       } else {
+        this.spin = { t: dur, base: angle };
         fxSpin(this, this.player.x, this.player.y, radius, this.weapon.color, kind, ult, fxEff);
         if (ult) this.cameras.main.shake(130, 0.008);
       }
@@ -864,7 +871,7 @@ export class ArenaScene extends Phaser.Scene {
       const dist = def.reach(s);
       const speed = def.speed ?? 360;
       this.lunge = { t: 0.12, dur: 0.12 };
-      this.startSwing(-0.15, 0.15, 0.12);
+      this.startSwing(kind === 'mage' ? 'cast' : 'shoot', 0.18);
       const ox = this.player.x + c * 14;
       const oy = this.player.y - 6 + sn * 10;
       const fx = spawnArrow(this, ox, oy, angle, speed, dist, this.weapon.color, ult, kind, fxEff);
@@ -886,7 +893,7 @@ export class ArenaScene extends Phaser.Scene {
       const d = this.dummy;
       const tx = clamp(d.alive ? d.x : this.player.x + c * 90, BOUNDS.minX, BOUNDS.maxX);
       const ty = clamp(d.alive ? d.y : this.player.y + sn * 90, BOUNDS.minY, BOUNDS.maxY);
-      this.startSwing(-0.4, 0.4, 0.2);
+      this.startSwing(kind === 'mage' ? 'cast' : 'shoot', 0.24);
       fxRain(this, tx, ty, radius, delay, this.weapon.color, kind, fxEff);
       if (kind === 'mage') this.slow = KIND_PASSIVE.mageSlowDur;
       this.rains.push({
@@ -908,8 +915,8 @@ export class ArenaScene extends Phaser.Scene {
     return modifyDamage(this.weapon.kind, 'axe', base * levelDmgMul(this.level), dist);
   }
 
-  private startSwing(from: number, to: number, dur: number): void {
-    this.swing = { t: dur, dur, from, to, base: this.aimAngle };
+  private startSwing(anim: WeaponAnim, dur: number): void {
+    this.swing = { t: dur, dur, base: this.aimAngle, anim };
   }
 
   /** Vùng trúng đòn phía trước theo hướng và tầm. */
@@ -1197,21 +1204,27 @@ export class ArenaScene extends Phaser.Scene {
       const p = 1 - this.lunge.t / this.lunge.dur;
       lungeOff = Math.sin(Math.min(1, p) * Math.PI) * 9;
     }
-    const handX = this.player.x + ax * (5 + lungeOff);
-    const handY = this.player.y - 6 + Math.sin(this.aimAngle) * (1.5 + lungeOff);
+    let handX = this.player.x + ax * (5 + lungeOff);
+    let handY = this.player.y - 6 + Math.sin(this.aimAngle) * (1.5 + lungeOff);
     let wRot = this.aimAngle + Math.PI / 2;
+    let wScale = this.weaponScale;
     if (this.swing) {
       const p = 1 - this.swing.t / this.swing.dur;
-      const e = 1 - (1 - p) * (1 - p);
-      wRot =
-        this.swing.base +
-        Math.PI / 2 +
-        this.swing.from +
-        (this.swing.to - this.swing.from) * e;
+      const pose = weaponPose(this.weapon.kind, this.swing.anim, p);
+      const c = Math.cos(this.swing.base);
+      const s = Math.sin(this.swing.base);
+      wRot = this.swing.base + Math.PI / 2 + pose.rot;
+      handX += c * pose.forward - s * pose.side;
+      handY += s * pose.forward + c * pose.side;
+      wScale *= pose.scale;
     } else if (this.spin.t > 0) {
       const total = this.weapon.kind === 'axe' || this.weapon.kind === 'trident' ? 0.34 : 0.42;
       const p = 1 - this.spin.t / total;
       wRot = this.spin.base + Math.PI / 2 + p * Math.PI * 4;
+    } else {
+      // Nhịp thở nhẹ của vũ khí khi đứng yên.
+      wRot += Math.sin(this.elapsed * 3) * 0.05;
+      handY += Math.sin(this.elapsed * 3) * 0.6;
     }
     // Bản vẽ vũ khí bay từ khung vẽ vào tay sau khi vào trận.
     const flyPos = this.fly?.step(dt, handX, handY, wRot);
@@ -1225,7 +1238,7 @@ export class ArenaScene extends Phaser.Scene {
         this.fly = null;
         this.weaponSprite.setScale(this.weaponScale);
       }
-      this.weaponSprite.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+      this.weaponSprite.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot).setScale(wScale);
     }
 
     // Ẩn mình: mờ đi; bất tử khi né: nhấp nháy.
