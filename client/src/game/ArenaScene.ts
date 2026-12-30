@@ -75,6 +75,7 @@ import {
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
 import { sfx } from './sound';
+import { punchZoom } from './punchZoom';
 import { WeaponFly, type FlySource } from './weaponFly';
 
 export interface WeaponPayload {
@@ -1115,6 +1116,9 @@ export class ArenaScene extends Phaser.Scene {
     if (amount >= 18) this.cameras.main.shake(70, 0.004);
     haptic(Math.min(26, 10 + amount));
 
+    // Chiêu cuối trúng thì punch-zoom nhẹ; đòn thường thì không.
+    if (ult && d.hp > 0) punchZoom(this, 1.15);
+
     if (d.hp <= 0) {
       this.koDir = { x: Math.cos(angle), y: Math.sin(angle) };
       this.killDummy();
@@ -1128,7 +1132,7 @@ export class ArenaScene extends Phaser.Scene {
     this.ended = true;
     this.koSlow = 0.6;
     this.winnerZoom = 1.0;
-    this.tweens.add({ targets: this.cameras.main, zoom: 1.28, duration: 240, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: this.cameras.main, zoom: 1.18, duration: 200, ease: 'Quad.easeOut' });
     this.weaponSprite.setDepth(60);
     this.tweens.add({
       targets: this.weaponSprite,

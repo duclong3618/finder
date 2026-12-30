@@ -603,13 +603,24 @@ function setResultSlide(el: HTMLElement, dir: { x: number; y: number } | null): 
   el.classList.add('slide-dir');
 }
 
-function finishRewardFx(el: HTMLElement, r: RewardView): void {  if (r.xp === undefined || r.coins === undefined) return;
+/** Punch-zoom ngắn cho phần tử giao diện ở khoảnh khắc lớn (ví dụ lên cấp). */
+function punchZoomEl(el: HTMLElement): void {
+  if (REDUCE_MOTION) return;
+  el.classList.remove('punch-zoom');
+  void el.offsetWidth; // ép trình duyệt tính lại để chạy lại hiệu ứng
+  el.classList.add('punch-zoom');
+  window.setTimeout(() => el.classList.remove('punch-zoom'), 420);
+}
+
+function finishRewardFx(el: HTMLElement, r: RewardView): void {
+  if (r.xp === undefined || r.coins === undefined) return;
   el.textContent = `+${r.xp} XP · +${r.coins} xu`;
   if (!r.leveledUp) return;
   const badge = document.createElement('span');
   badge.className = 'lvl-up';
   badge.textContent = `LÊN Lv.${r.levelAfter}!`;
   el.appendChild(badge);
+  punchZoomEl(el);
   sfx('levelup');
   showToast(`Lên cấp ${r.levelAfter}! +2% máu, +1% sát thương mỗi cấp.`);
 }

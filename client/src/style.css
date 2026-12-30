@@ -2458,6 +2458,16 @@ body.in-battle #toast.show {
   font-weight: 700;
 }
 
+/* Punch-zoom ngắn cho khoảnh khắc lớn (lên cấp): phóng nhanh 1,14 lần rồi lùi về. */
+.result-reward.punch-zoom {
+  animation: punch-zoom 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes punch-zoom {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
 /* Thẻ kết quả vào từ phía ngược cú đẩy hạ gục rồi trượt theo đúng hướng cú đẩy. */
 .overlay.slide-dir:not(.hidden) .result-card {
   animation: result-slide-in 0.36s cubic-bezier(0.2, 1.05, 0.4, 1) both;
@@ -2506,7 +2516,7 @@ body.in-battle #toast.show {
 }
 @keyframes epic-pop {
   0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(245, 201, 95, 0); }
-  55% { transform: scale(1.07); box-shadow: 0 0 0 3px rgba(245, 201, 95, 0.7), 0 0 34px rgba(245, 201, 95, 0.5); }
+  55% { transform: scale(1.14); box-shadow: 0 0 0 3px rgba(245, 201, 95, 0.7), 0 0 34px rgba(245, 201, 95, 0.5); }
   100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(245, 201, 95, 0.45), 0 0 22px rgba(245, 201, 95, 0.32); }
 }
 
@@ -2515,6 +2525,7 @@ body.in-battle #toast.show {
   .btn,
   .result-card,
   .result-card h2,
+  .result-reward.punch-zoom,
   .result-reward .lvl-up,
   .item-card.enchant,
   .item-card.enchant .ic {

@@ -83,6 +83,7 @@ import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
 import { WeaponFly, type FlySource } from './weaponFly';
 import { sfx } from './sound';
+import { punchZoom } from './punchZoom';
 
 export interface PvpSceneData {
   session: OnlineSession;
@@ -197,6 +198,8 @@ export class PvpScene extends Phaser.Scene {
   private winnerSeat: number | null = null;
   private winnerZoom = 0;
   private eventQueue: NetEvent[] = [];
+  /** Còn trong khoảng này (giây) sau khi có chiêu cuối ra đòn: đòn trúng kế tiếp là của chiêu cuối. */
+  private ultHitWindow = 0;
 
   private joyId: number | null = null;
   private joyBase = { x: JOY.x, y: JOY.y };
@@ -230,6 +233,7 @@ export class PvpScene extends Phaser.Scene {
     this.keyItems = [];
     this.itemCdTexts = [];
     this.itemCountTexts = [];
+    this.ultHitWindow = 0;
     this.joyId = null;
     this.joyBase = { x: JOY.x, y: JOY.y };
     this.joyVec = { x: 0, y: 0 };
@@ -863,6 +867,11 @@ export class PvpScene extends Phaser.Scene {
             if (f.body.active) f.body.clearTint();
           },
         });
+        // Chiêu cuối trúng thì punch-zoom nhẹ; đòn thường thì không.
+        if (this.ultHitWindow > 0) {
+          this.ultHitWindow = 0;
+          punchZoom(this, 1.16);
+        }
         if (ev.target === this.mySeat) {
           this.cameras.main.shake(70, 0.004);
           haptic(28);
@@ -898,6 +907,7 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private playUlt(f: Fighter, angle: number): void {
+    this.ultHitWindow = 0.7;
     const canvas = document.createElement('canvas');
     canvas.width = CANVAS_SIZE;
     canvas.height = CANVAS_SIZE;
@@ -918,12 +928,13 @@ export class PvpScene extends Phaser.Scene {
 
   private onEnd(_e: EndMsg): void {
     if (_e.reason === 'ko') sfx('boom');
+    this.ultHitWindow = 0;
     this.ended = true;
     this.koSlow = 0.6;
     this.winnerSeat = _e.winnerTeam === null ? null : this.fighters.find((f) => f && teamOfSeat(f.init.seat) === _e.winnerTeam)?.init.seat ?? null;
     this.winnerZoom = this.winnerSeat !== null ? 1.0 : 0;
     if (this.winnerSeat !== null) {
-      this.cameras.main.zoomTo(1.25, 260, 'Quad.easeOut');
+      this.cameras.main.zoomTo(1.18, 200, 'Quad.easeOut');
       const w = this.fighter(this.winnerSeat);
       if (w) {
         w.weapon.setDepth(60);
@@ -954,6 +965,7 @@ export class PvpScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     const rawDt = Math.min(delta / 1000, 0.05);
+    if (this.ultHitWindow > 0) this.ultHitWindow = Math.max(0, this.ultHitWindow - rawDt);
     const dt = this.hitFeel.tick(this.koSlow > 0 ? rawDt * 0.28 : rawDt);
     if (this.koSlow > 0) this.koSlow = Math.max(0, this.koSlow - rawDt);
     if (this.winnerZoom > 0) {
