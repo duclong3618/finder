@@ -143,7 +143,6 @@ async function main() {
   if (!(wA.stats.range > wB.stats.range)) fail('vũ khí dài phải có tầm xa hơn');
   if (!(wA.stats.cooldown > wB.stats.cooldown)) fail('vũ khí dài phải hồi đòn lâu hơn');
   if (!(wB.stats.damage > wA.stats.damage)) fail('vũ khí nhiều mực phải đau hơn');
-  if (!(wA.stats.speed > wB.stats.speed)) fail('vũ khí ít mực phải chạy nhanh hơn');
   ok(`vũ khí: A tầm ${wA.stats.range.toFixed(1)}/hồi ${wA.stats.cooldown.toFixed(2)}s/ST ${wA.stats.damage.toFixed(1)}, B tầm ${wB.stats.range.toFixed(1)}/ST ${wB.stats.damage.toFixed(1)}`);
 
   // 5. Vũ khí không hợp lệ bị từ chối
@@ -465,6 +464,117 @@ async function main() {
 
     await E.room.leave();
     await F.room.leave();
+    await wait(300);
+  }
+
+  // 16b. Pháp sư: cầu lửa xuyên, dịch chuyển, vòng băng, thiên thạch
+  {
+    const M = connect(BASE);
+    M.attach(await M.client.create('duel', { name: 'Pháp sư' }));
+    await until(() => M.lobby && M.lobby.code, 4000, 'M nhận mã phòng');
+    const infoM = await fetch(`${BASE}/api/rooms/${M.lobby.code}`).then((r) => r.json());
+    const N = connect(BASE);
+    N.attach(await N.client.joinById(infoM.roomId, { name: 'Mục tiêu' }));
+    await until(() => N.lobby && N.lobby.players.length === 2, 4000, 'N vào phòng');
+    // Mực đặc biệt: M chọn Lửa, N gửi mã lạ (máy chủ phải đưa về Thường)
+    // Phù phép: M gửi mã lạ (về null), N gửi Bền bỉ +10% máu (120 → 132)
+    M.room.send('weapon', {
+      data: makeWeapon(6, 68, [180, 120, 240]),
+      kind: 'mage',
+      effect: 'fire',
+      enchant: { stat: 'luck', value: 99 },
+    });
+    N.room.send('weapon', {
+      data: makeWeapon(10, 70, [180, 180, 190]),
+      kind: 'sword',
+      effect: 'bogus',
+      enchant: { stat: 'hp', value: 10 },
+    });
+    await until(() => M.lobby.players.every((p) => p.weapon), 4000, 'cả hai có vũ khí');
+    const wM = M.lobby.players.find((p) => p.id === M.room.sessionId).weapon;
+    const wN = M.lobby.players.find((p) => p.id === N.room.sessionId).weapon;
+    if (wM.kind !== 'mage' || wM.stats.hp !== Math.round(120 * 0.9)) {
+      fail(`pháp sư phải giữ đúng loại và máu 108, nhận ${wM.kind}/${wM.stats.hp}`);
+    }
+    if (wM.effect !== 'fire') fail(`mực đặc biệt của M phải là fire, nhận ${wM.effect}`);
+    if (wN.effect !== 'none') fail(`mực lạ phải về none, nhận ${wN.effect}`);
+    if (wM.enchant !== null) fail(`phù phép lạ phải về null, nhận ${JSON.stringify(wM.enchant)}`);
+    if (!wN.enchant || wN.enchant.stat !== 'hp' || wN.enchant.value !== 10) {
+      fail(`phù phép của N phải là hp +10, nhận ${JSON.stringify(wN.enchant)}`);
+    }
+    if (wN.stats.hp !== 132) fail(`phù phép +10% máu phải cho 132 máu, nhận ${wN.stats.hp}`);
+    ok('mực đặc biệt: giữ đúng Lửa, mã lạ về Thường');
+    ok('phù phép: mã lạ về null, Bền bỉ +10% nâng máu kiếm 120 → 132');
+    M.room.send('ready', { value: true });
+    N.room.send('ready', { value: true });
+    await until(() => M.lobby.players.every((p) => p.ready), 3000, 'cả hai sẵn sàng');
+    M.room.send('start', {});
+    await until(() => M.start && N.start, 3000, 'trận pháp sư bắt đầu');
+    await until(() => M.snaps.length >= 3, 2000, 'có gói trạng thái');
+    const startM = M.start.players.find((p) => p.id === M.room.sessionId);
+    const startN = N.start.players.find((p) => p.id === N.room.sessionId);
+    if (startM.weapon.effect !== 'fire') fail(`trận phải giữ mực đặc biệt, nhận ${startM.weapon.effect}`);
+    if (startN.maxHp !== 132) fail(`trận phải dùng máu đã phù phép 132, nhận ${startN.maxHp}`);
+    const seatM = startM.seat;
+    const seatN = startN.seat;
+
+    const twM = Date.now();
+    while (Date.now() - twM < 1500) {
+      M.room.send('input', { x: 1, y: 0 });
+      N.room.send('input', { x: -1, y: 0 });
+      await wait(50);
+    }
+    M.room.send('input', { x: 0, y: 0 });
+    N.room.send('input', { x: 0, y: 0 });
+    await wait(220);
+    const nHp0 = seatOf(lastSnap(M), seatN)[3];
+    M.room.send('skill', { i: 0 }); // Cầu lửa
+    await until(() => M.events.some((e) => e.k === 'shot' && e.pierce === true), 1200, 'có Cầu lửa xuyên');
+    await until(() => M.events.some((e) => e.k === 'hit' && e.target === seatN), 2500, 'Cầu lửa trúng N');
+    await until(() => seatOf(lastSnap(M), seatN)[3] < nHp0, 1500, 'máu N giảm');
+    const nHp1 = seatOf(lastSnap(M), seatN)[3];
+    ok(`pháp sư Cầu lửa xuyên trúng: N ${nHp0} → ${nHp1} máu`);
+
+    // Cầu lửa đẩy N ra xa: lại gần cho N vào tầm Vòng băng
+    const speedM = M.start.players.find((p) => p.id === M.room.sessionId).stats.speed;
+    for (let step = 0; step < 12; step++) {
+      const s = lastSnap(M);
+      const a = seatOf(s, seatM);
+      const b = seatOf(s, seatN);
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 36) break;
+      const ms = Math.min(650, Math.max(50, ((dist - 28) / speedM) * 1000));
+      const tw = Date.now();
+      while (Date.now() - tw < ms) {
+        M.room.send('input', { x: Math.sign(dx), y: Math.sign(dy) });
+        await wait(40);
+      }
+      M.room.send('input', { x: 0, y: 0 });
+      await wait(90);
+    }
+
+    M.room.send('skill', { i: 2 }); // Vòng băng
+    await until(() => M.events.some((e) => e.k === 'spin'), 1200, 'có Vòng băng');
+    await wait(350);
+    const nHp2 = seatOf(lastSnap(M), seatN)[3];
+    if (!(nHp2 < nHp1)) fail(`Vòng băng phải trúng N (${nHp1} -> ${nHp2})`);
+    ok(`pháp sư Vòng băng trúng: N ${nHp1} → ${nHp2} máu`);
+
+    M.room.send('skill', { i: 3 }); // Thiên thạch
+    await until(() => M.events.some((e) => e.k === 'rain'), 1200, 'có Thiên thạch');
+    await wait(700);
+    const nHp3 = seatOf(lastSnap(M), seatN)[3];
+    if (!(nHp3 < nHp2)) fail(`Thiên thạch phải trúng N (${nHp2} -> ${nHp3})`);
+    ok(`pháp sư Thiên thạch trúng: N ${nHp2} → ${nHp3} máu`);
+
+    M.room.send('skill', { i: 1 }); // Dịch chuyển
+    await until(() => M.events.some((e) => e.k === 'dash'), 1200, 'có Dịch chuyển');
+    ok('pháp sư Dịch chuyển: có sự kiện dash');
+
+    await M.room.leave();
+    await N.room.leave();
     await wait(300);
   }
 

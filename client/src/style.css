@@ -667,6 +667,18 @@ input {
   width: 100%;
 }
 
+.item-card.enchant {
+  border-color: #8a6ad6;
+  background: linear-gradient(#32235c, #221840);
+}
+
+.enchant-line {
+  margin: 0;
+  font-size: 11px;
+  color: #d9b8ff;
+  font-weight: 600;
+}
+
 @media (max-width: 720px) {
   .shop-grid {
     grid-template-columns: 1fr;
@@ -1104,25 +1116,53 @@ input {
 .draw-tools {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  justify-content: center;
+  gap: 7px;
+  justify-content: flex-start;
   align-items: center;
   align-self: center;
-  max-width: 168px;
+  max-width: 186px;
+  max-height: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.tool-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  background: rgba(18, 14, 36, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tool-note {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.tool-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .palette {
   display: grid;
-  grid-template-columns: repeat(4, 32px);
-  gap: 6px;
+  grid-template-columns: repeat(8, 20px);
+  gap: 3px;
   justify-content: center;
 }
 
 .swatch {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 2px solid #0d0a1c;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid #0d0a1c;
   background: var(--c);
   padding: 0;
 }
@@ -1130,6 +1170,60 @@ input {
 .swatch.active {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
+}
+
+.swatch.small {
+  width: 18px;
+  height: 18px;
+}
+
+.color-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+#color-wheel {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.hex-input {
+  width: 78px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #121024;
+  color: #f3ecff;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.recent-colors {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.zoom-label {
+  font-size: 10px;
+  min-width: 34px;
+  text-align: center;
+  color: var(--muted);
 }
 
 .brush-row {
@@ -1353,6 +1447,16 @@ input {
     width: 30px;
     height: 30px;
   }
+  .draw-tools {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-height: none;
+    overflow: visible;
+  }
+  .tool-block {
+    flex: 1 1 44%;
+  }
   .draw-head h2 {
     order: 3;
     flex: 1 1 100%;
@@ -1361,6 +1465,80 @@ input {
 }
 
 @media (max-height: 440px) {
+  .draw-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    align-content: start;
+    max-width: 246px;
+    max-height: calc(100vh - 56px);
+    overflow-y: auto;
+  }
+  .tool-block:first-child {
+    grid-column: 1 / -1;
+  }
+  .tool-block {
+    align-self: start;
+  }
+  .color-tools {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  .color-tools .chip {
+    white-space: nowrap;
+    padding: 1px 3px;
+  }
+  #color-wheel {
+    width: 34px;
+    height: 34px;
+  }
+  .draw-tools {
+    gap: 4px;
+  }
+  .tool-block {
+    padding: 3px 4px;
+    gap: 2px;
+  }
+  .tool-title {
+    font-size: 8px;
+  }
+  .palette {
+    grid-template-columns: repeat(16, 12px);
+    gap: 1px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+  .swatch.small {
+    width: 10px;
+    height: 10px;
+  }
+  #color-wheel {
+    width: 44px;
+    height: 44px;
+  }
+  .hex-input {
+    width: 56px;
+    padding: 1px 3px;
+    font-size: 9px;
+  }
+  .color-tools .chip,
+  .brush-row .chip {
+    min-height: 18px;
+    padding: 1px 4px;
+    font-size: 9px;
+  }
+  .recent-row {
+    font-size: 8px;
+  }
+  .color-tools {
+    gap: 3px;
+  }
+  .brush-row {
+    gap: 2px;
+  }
   .draw-wrap {
     gap: 5px;
     padding: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
@@ -1370,7 +1548,7 @@ input {
     display: none;
   }
   .board {
-    height: calc(100vh - 92px);
+    height: calc(100vh - 96px);
   }
   .stats-panel {
     padding: 6px 9px;
@@ -1394,12 +1572,12 @@ input {
     font-size: 11px;
   }
   .swatch {
-    width: 26px;
-    height: 26px;
+    width: 12px;
+    height: 12px;
   }
   .palette {
-    grid-template-columns: repeat(4, 26px);
-    gap: 4px;
+    grid-template-columns: repeat(16, 12px);
+    gap: 1px;
   }
   .draw-kit {
     font-size: 10px;

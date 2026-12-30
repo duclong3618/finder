@@ -3,10 +3,9 @@ import {
   analyzeWeaponPixels,
   CANVAS_SIZE,
   GRIP,
-  MAX_INK,
-  MIN_INK,
   MIN_LENGTH,
   weaponStats,
+  beautyScore,
 } from '../shared/weapon';
 import {
   distToSegment,
@@ -159,10 +158,10 @@ describe('phân tích ảnh vũ khí trên máy chủ', () => {
     expect(a).not.toBeNull();
     expect(a!.lengthPx).toBeCloseTo(70, 0);
     expect(a!.inkPx).toBe(4 * 62);
-    expect(a!.inkPx).toBeGreaterThanOrEqual(MIN_INK);
+    expect(a!.inkPx).toBeGreaterThanOrEqual(1);
     expect(a!.lengthPx).toBeGreaterThanOrEqual(MIN_LENGTH);
     expect(a!.valid).toBe(true);
-    const expected = weaponStats(a!.lengthPx, a!.inkPx);
+    const expected = weaponStats(a!.lengthPx, beautyScore(data));
     expect(a!.stats).toEqual(expected);
     // Màu chủ đạo ngả cam (R > G > B)
     const r = (a!.color >> 16) & 255;
@@ -176,10 +175,11 @@ describe('phân tích ảnh vũ khí trên máy chủ', () => {
     const data = blankPixels();
     paintRect(data, 0, 0, 128, 128, 120, 160, 220);
     const a = analyzeWeaponPixels(data);
-    expect(a!.inkPx).toBeGreaterThan(MAX_INK);
+    expect(a!.inkPx).toBeGreaterThan(1000);
     expect(a!.valid).toBe(true);
     const s = a!.stats!;
     expect(s.range).toBeLessThanOrEqual(34 * 1.2 + 1e-9);
     expect(s.damage).toBeLessThanOrEqual(16 * 1.2 + 1e-9);
+    expect(s.damage).toBeLessThan(16);
   });
 });

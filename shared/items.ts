@@ -1,5 +1,7 @@
-// Cấp độ nhân vật, đạo cụ dùng trong trận và phần thưởng sau trận.
+// Cấp độ nhân vật, đạo cụ dùng trong trận, phần thưởng sau trận và phù phép vũ khí.
 // Dùng chung cho máy khách (hồ sơ, cửa hàng) và máy chủ phòng.
+
+import type { WeaponStats } from './weapon';
 
 /* ---------- Cấp độ nhân vật ---------- */
 
@@ -186,4 +188,93 @@ export function rewardFor(outcome: MatchOutcome, online: boolean): MatchReward {
   if (outcome === 'win') return online ? { xp: 50, coins: 35 } : { xp: 22, coins: 10 };
   if (outcome === 'draw') return { xp: 30, coins: 22 };
   return online ? { xp: 18, coins: 12 } : { xp: 8, coins: 3 };
+}
+
+/* ---------- Phù phép vũ khí (rèn ngẫu nhiên) ---------- */
+
+export type EnchantStat = 'damage' | 'range' | 'cooldown' | 'speed' | 'hp';
+
+export interface EnchantDef {
+  stat: EnchantStat;
+  name: string;
+  icon: string;
+  /** Mô tả ngắn theo giá trị phần trăm. */
+  desc: (value: number) => string;
+}
+
+export const ENCHANT_STATS: readonly EnchantStat[] = ['damage', 'range', 'cooldown', 'speed', 'hp'];
+
+export const ENCHANT_INFO: Record<EnchantStat, EnchantDef> = {
+  damage: { stat: 'damage', name: 'Sắc bén', icon: '⚔', desc: (v) => `+${v}% sát thương` },
+  range: { stat: 'range', name: 'Trường khí', icon: '🏹', desc: (v) => `+${v}% tầm đánh` },
+  cooldown: { stat: 'cooldown', name: 'Nhanh tay', icon: '⚡', desc: (v) => `-${v}% hồi chiêu` },
+  speed: { stat: 'speed', name: 'Phong hành', icon: '💨', desc: (v) => `+${v}% tốc chạy` },
+  hp: { stat: 'hp', name: 'Bền bỉ', icon: '❤', desc: (v) => `+${v}% máu tối đa` },
+};
+
+export interface Enchant {
+  stat: EnchantStat;
+  /** Phần trăm cộng thêm (số nguyên dương, ví dụ 6 = +6%). */
+  value: number;
+}
+
+/** Giá một lần rèn phù phép (xu). */
+export const ENCHANT_COST = 40;
+export const ENCHANT_MIN = 3;
+export const ENCHANT_MAX = 12;
+
+export function normalizeEnchant(raw: unknown): Enchant | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const stat = ENCHANT_STATS.find((s) => s === o.stat);
+  if (!stat) return null;
+  const v = Math.round(Number(o.value));
+  if (!Number.isFinite(v)) return null;
+  return { stat, value: Math.max(ENCHANT_MIN, Math.min(ENCHANT_MAX, v)) };
+}
+
+/**
+ * Rèn ngẫu nhiên: 60% Thường (+3..4%), 30% Hiếm (+5..7%), 10% Cực phẩm (+8..10%).
+ * Chỉ số và mức đều lấy ngẫu nhiên từ `rng` (mặc định Math.random).
+ */
+export function rollEnchant(rng: () => number = Math.random): Enchant {
+  const stat = ENCHANT_STATS[Math.min(ENCHANT_STATS.length - 1, Math.floor(rng() * ENCHANT_STATS.length))];
+  const tier = rng();
+  let value: number;
+  if (tier < 0.6) value = 3 + Math.floor(rng() * 2);
+  else if (tier < 0.9) value = 5 + Math.floor(rng() * 3);
+  else value = 8 + Math.floor(rng() * 3);
+  return { stat, value };
+}
+
+export function enchantTier(value: number): 'Thường' | 'Hiếm' | 'Cực phẩm' {
+  return value >= 8 ? 'Cực phẩm' : value >= 5 ? 'Hiếm' : 'Thường';
+}
+
+/** Chuỗi đầy đủ: "Sắc bén · +6% sát thương (Hiếm)". */
+export function enchantLabel(e: Enchant | null | undefined): string {
+  const n = normalizeEnchant(e);
+  if (!n) return 'Chưa phù phép';
+  return `${ENCHANT_INFO[n.stat].name} · ${ENCHANT_INFO[n.stat].desc(n.value)} (${enchantTier(n.value)})`;
+}
+
+/** Chuỗi ngắn cho danh sách phòng: "Sắc bén +6% sát thương". */
+export function enchantShort(e: Enchant | null | undefined): string {
+  const n = normalizeEnchant(e);
+  if (!n) return '';
+  return `${ENCHANT_INFO[n.stat].name} ${ENCHANT_INFO[n.stat].desc(n.value)}`;
+}
+
+/** Cộng chỉ số phù phép vào chỉ số vũ khí. */
+export function applyEnchant(stats: WeaponStats, enchant?: Enchant | null): WeaponStats {
+  const e = normalizeEnchant(enchant);
+  const out = { ...stats };
+  if (!e) return out;
+  const k = e.value / 100;
+  if (e.stat === 'damage') out.damage = stats.damage * (1 + k);
+  else if (e.stat === 'range') out.range = stats.range * (1 + k);
+  else if (e.stat === 'cooldown') out.cooldown = stats.cooldown * (1 - k);
+  else if (e.stat === 'speed') out.speed = stats.speed * (1 + k);
+  else out.hp = Math.round(stats.hp * (1 + k));
+  return out;
 }

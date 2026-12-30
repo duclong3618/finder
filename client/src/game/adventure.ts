@@ -14,7 +14,9 @@ import {
 } from './touch';
 import { addRun } from './rank';
 import { sfx } from './sound';
-import { buildMap, ring, slash, burst, damageText, trail } from './vfx';
+import { buildMap, ring, slash, burst, trail } from './vfx';
+import { HitFeel } from './hitFeel';
+import { UltShow } from './ultShow';
 
 type Kind = 'arc' | 'shot' | 'dash' | 'area';
 interface Skill { name: string; kind: Kind; dmg: number; r: number; cd: number; color: number; n?: number }
@@ -89,6 +91,11 @@ class Adventure extends Phaser.Scene {
   private cds = [0, 0, 0, 0];
   private labels: Phaser.GameObjects.Text[] = [];
   private hud!: Phaser.GameObjects.Text;
+  private weaponCanvas!: HTMLCanvasElement;
+  private hitFeel!: HitFeel;
+  private ultShow!: UltShow;
+  private koSlow = 0;
+  private winnerZoom = 0;
   private hp = 0;
   private wave = 0;
   private kills = 0;
@@ -116,10 +123,22 @@ class Adventure extends Phaser.Scene {
 
   private begin(i: number): void {
     this.children.list.filter((o) => o instanceof Phaser.GameObjects.Text).forEach((o) => o.destroy());
+    this.hitFeel = new HitFeel(this);
+    this.ultShow = new UltShow(this);
+    this.hitFeel.reset();
+    this.ultShow.reset();
+    this.koSlow = 0;
+    this.winnerZoom = 0;
     this.w = WEAPONS[i];
     const c = CLASSES[this.w.cls];
     makePixelTexture(this, 'adv-hero', HERO, { h: '#3a2a20', s: '#f2c29b', e: '#141022', b: c.body, k: '#141022' });
     makePixelTexture(this, 'adv-weapon', this.w.shape ?? BLADE, { w: this.w.blade, k: '#6b4423' });
+    this.weaponCanvas = document.createElement('canvas');
+    this.weaponCanvas.width = 8;
+    this.weaponCanvas.height = 8;
+    const wctx = this.weaponCanvas.getContext('2d')!;
+    wctx.fillStyle = this.w.blade;
+    wctx.fillRect(1, 1, 6, 6);
     for (const [id, m] of Object.entries(MOBS)) makePixelTexture(this, id, m.rows, { g: m.c, k: '#141022' });
     this.hero = this.add.image(240, 140, 'adv-hero').setScale(2.4).setDepth(5);
     this.held = this.add.image(252, 140, 'adv-weapon').setScale(1.8).setDepth(6);
@@ -161,15 +180,24 @@ class Adventure extends Phaser.Scene {
   }
 
   private hurt(x: number, y: number, r: number, dmg: number): boolean {
+    const ult = this.cds[3] > 0;
     let any = false;
     for (const m of [...this.mobs]) {
       if (Phaser.Math.Distance.Between(x, y, m.img.x, m.img.y) > r + m.img.displayWidth / 2) continue;
       any = true;
       m.hp -= dmg;
-      damageText(this, m.img.x, m.img.y, dmg);
       burst(this, m.img.x, m.img.y, 0xffffff, 4, 16);
-      m.img.setTintFill(0xffffff);
-      this.time.delayedCall(70, () => m.img.active && m.img.clearTint());
+      this.hitFeel.trigger({
+        tint: m.img,
+        x: m.img.x,
+        y: m.img.y,
+        amount: dmg,
+        ult,
+        flash: 0.07,
+        onFlashEnd: () => {
+          if (m.img.active) m.img.clearTint();
+        },
+      });
       if (m.hp <= 0) { burst(this, m.img.x, m.img.y, Phaser.Display.Color.HexStringToColor(MOBS[m.type].c).color, 22, 40); m.img.destroy(); this.mobs.splice(this.mobs.indexOf(m), 1); this.kills++; }
     }
     return any;
@@ -179,6 +207,16 @@ class Adventure extends Phaser.Scene {
     const h = this.hero;
     if (!h || this.hp <= 0 || this.cds[k] > 0) return;
     const s = CLASSES[this.w.cls].skills[k];
+    if (k === 3) {
+      this.ultShow.play({
+        canvas: this.weaponCanvas,
+        color: s.color,
+        name: s.name,
+        x: h.x,
+        y: h.y,
+        scale: 1,
+      });
+    }
     this.cds[k] = s.cd * this.w.cd;
     haptic();
     const near = [...this.mobs].sort((a, b) => Phaser.Math.Distance.BetweenPoints(h, a.img) - Phaser.Math.Distance.BetweenPoints(h, b.img))[0];
@@ -208,9 +246,16 @@ class Adventure extends Phaser.Scene {
   }
 
   update(_t: number, ms: number): void {
+    const rawDt = Math.min(ms, 50) / 1000;
+    const dt = this.hitFeel.tick(this.koSlow > 0 ? rawDt * 0.28 : rawDt);
+    if (this.koSlow > 0) this.koSlow = Math.max(0, this.koSlow - rawDt);
+    if (this.winnerZoom > 0) {
+      this.winnerZoom = Math.max(0, this.winnerZoom - rawDt);
+      if (this.winnerZoom === 0) this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 260, ease: 'Sine.easeOut' });
+    }
     const h = this.hero;
     if (!h || this.hp <= 0) return;
-    const dt = Math.min(ms, 50) / 1000, c = CLASSES[this.w.cls], K = this.keys;
+    const c = CLASSES[this.w.cls], K = this.keys;
     let x = this.joy.dx + Number(K.D.isDown) - Number(K.A.isDown);
     let y = this.joy.dy + Number(K.S.isDown) - Number(K.W.isDown);
     const len = Math.hypot(x, y);
@@ -257,6 +302,11 @@ class Adventure extends Phaser.Scene {
     this.hud.setText(`${c.name} · HP ${Math.max(0, Math.ceil(this.hp))} · Đợt ${this.wave}`);
     if (this.hp <= 0) {
       sfx('lose');
+      this.koSlow = 0.6;
+      this.winnerZoom = 1.0;
+      this.tweens.add({ targets: this.cameras.main, zoom: 1.25, duration: 260, ease: 'Quad.easeOut' });
+      this.held.setDepth(60);
+      this.tweens.add({ targets: this.held, scaleX: 4, scaleY: 4, angle: 18, duration: 550, ease: 'Back.easeOut' });
       addRun({ cls: c.name, weapon: this.w.name, wave: this.wave, kills: this.kills });
       this.text(240, 130, `Bạn gục ở đợt ${this.wave}\nChạm để chơi lại`, 16).setAlign('center');
       this.time.delayedCall(600, () => this.input.once('pointerdown', () => {

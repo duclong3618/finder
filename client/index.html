@@ -25,7 +25,7 @@
             <h1 class="title">COMBAT <span>MASTER</span></h1>
             <button id="btn-help" class="btn small ghost" title="Cách chơi">? Cách chơi</button>
           </header>
-          <p class="subtitle">Vẽ vũ khí · 4 nút điều khiển · 7 loại vũ khí · chiêu cuối · 1v1 &amp; 2v2 · núp bụi cỏ</p>
+          <p class="subtitle">Vẽ vũ khí · 4 nút điều khiển · 8 loại vũ khí · chiêu cuối · 1v1 &amp; 2v2 · núp bụi cỏ</p>
           <div class="profile-bar" id="profile-bar"></div>
           <div class="kind-picker" id="kind-picker"></div>
           <div class="panel-box kind-detail" id="kind-detail"></div>
@@ -60,6 +60,7 @@
           <p class="hint center">
             Thắng online: +50 XP, +35 xu · Thua online: +18 XP, +12 xu · Hòa: +30 XP, +22 xu ·
             Hạ hình nộm offline: +22 XP, +10 xu. Mỗi cấp: +2% máu, +1% sát thương (Lv.1→10 cần 1800 XP).
+            Rèn phù phép: 40 xu, ngẫu nhiên +3–10% một chỉ số vũ khí.
           </p>
         </div>
       </section>
@@ -163,26 +164,60 @@
           </header>
           <div class="draw-main">
             <div class="draw-tools">
-              <div class="palette" id="palette">
-                <button class="swatch active" data-color="#cfd8ea" style="--c: #cfd8ea" title="Thép"></button>
-                <button class="swatch" data-color="#f0c45c" style="--c: #f0c45c" title="Vàng"></button>
-                <button class="swatch" data-color="#e2574c" style="--c: #e2574c" title="Đỏ"></button>
-                <button class="swatch" data-color="#f08a3c" style="--c: #f08a3c" title="Cam"></button>
-                <button class="swatch" data-color="#3ec6b3" style="--c: #3ec6b3" title="Xanh ngọc"></button>
-                <button class="swatch" data-color="#4f9de0" style="--c: #4f9de0" title="Xanh dương"></button>
-                <button class="swatch" data-color="#9b6be0" style="--c: #9b6be0" title="Tím"></button>
-                <button class="swatch" data-color="#6b4529" style="--c: #6b4529" title="Gỗ"></button>
+              <div class="tool-block">
+                <div class="tool-title">Màu (<span id="swatch-count">96</span>)</div>
+                <div class="palette" id="palette"></div>
+                <div class="color-tools">
+                  <canvas id="color-wheel" width="128" height="128" title="Bánh xe màu"></canvas>
+                  <input id="hex-input" class="hex-input" type="text" maxlength="7" value="#cfd8ea" aria-label="Mã màu hex" />
+                  <button class="chip" id="btn-picker" title="Hút màu từ nét vẽ">Hút màu</button>
+                </div>
+                <div class="recent-row"><span>Gần đây</span><div class="recent-colors" id="recent-colors"></div></div>
               </div>
-              <div class="brush-row">
-                <button class="chip" data-size="2">Mảnh</button>
-                <button class="chip active" data-size="4">Vừa</button>
-                <button class="chip" data-size="6">Dày</button>
-                <button class="chip" id="btn-eraser">Tẩy</button>
+              <div class="tool-block">
+                <div class="tool-title">Công cụ</div>
+                <div class="brush-row">
+                  <button class="chip active" data-mode="pen">Vẽ</button>
+                  <button class="chip" data-mode="bucket">Đổ màu</button>
+                  <button class="chip" data-mode="hue">Chuyển sắc</button>
+                  <button class="chip" data-mode="picker">Hút</button>
+                </div>
+                <div class="brush-row">
+                  <button class="chip" data-size="1">1px</button>
+                  <button class="chip" data-size="2">2px</button>
+                  <button class="chip active" data-size="4">4px</button>
+                  <button class="chip" data-size="7">7px</button>
+                  <button class="chip" id="btn-eraser">Tẩy</button>
+                </div>
+                <div class="brush-row">
+                  <button class="chip" id="btn-mirror">⬑ Đối xứng</button>
+                  <button class="chip" id="btn-undo">↶ Hoàn tác</button>
+                  <button class="chip" id="btn-redo">↷ Làm lại</button>
+                </div>
+                <div class="brush-row">
+                  <button class="chip" id="btn-zoom-out">−</button>
+                  <span class="zoom-label" id="zoom-label">100%</span>
+                  <button class="chip" id="btn-zoom-in">+</button>
+                  <button class="chip" id="btn-clear">Xóa hết</button>
+                  <button class="chip" id="btn-sample">Mẫu vẽ</button>
+                </div>
               </div>
-              <div class="brush-row">
-                <button class="chip" id="btn-undo">↶ Hoàn tác</button>
-                <button class="chip" id="btn-clear">Xóa hết</button>
-                <button class="chip" id="btn-sample">Mẫu vẽ</button>
+              <div class="tool-block">
+                <div class="tool-title">Mực đặc biệt</div>
+                <div class="brush-row">
+                  <button class="chip active" data-effect="none">Thường</button>
+                  <button class="chip" data-effect="glow">Phát sáng</button>
+                  <button class="chip" data-effect="rainbow">Cầu vồng</button>
+                </div>
+                <div class="brush-row">
+                  <button class="chip" data-effect="fire">Lửa</button>
+                  <button class="chip" data-effect="ice">Băng</button>
+                  <button class="chip" data-effect="electric">Điện</button>
+                </div>
+                <p class="tool-note">
+                  Mực đặc biệt đổi màu nét vẽ và hiệu ứng chiêu (lửa, băng, điện, phát sáng, cầu vồng).
+                  Để "Thường" thì chiêu tự đổi theo màu chủ đạo: đỏ/cam → lửa, vàng → phát sáng, xanh → băng, tím → điện.
+                </p>
               </div>
             </div>
 
@@ -200,6 +235,7 @@
               <h3>Chỉ số vũ khí</h3>
               <div id="stat-bars"></div>
               <p id="draw-warn" class="warn"></p>
+              <p id="draw-enchant" class="enchant-line"></p>
               <div id="draw-kit" class="draw-kit"></div>
               <button id="btn-fight" class="btn primary big">Vào đấu ⚔</button>
             </div>

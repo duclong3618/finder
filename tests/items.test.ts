@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ENCHANT_COST,
+  ENCHANT_INFO,
+  ENCHANT_MAX,
+  ENCHANT_MIN,
+  ENCHANT_STATS,
+  applyEnchant,
   carryItems,
+  enchantLabel,
+  enchantShort,
+  enchantTier,
   ITEM_IDS,
   ITEM_INFO,
   ITEM_TUNING,
@@ -9,10 +18,12 @@ import {
   levelDmgMul,
   levelFromXp,
   levelHpMul,
+  normalizeEnchant,
   normalizeItemCounts,
   normalizeItemId,
   normalizeLevel,
   rewardFor,
+  rollEnchant,
   totalXpForLevel,
   xpToNext,
 } from '../shared/items';
@@ -111,6 +122,7 @@ describe('đạo cụ trong trận', () => {
   });
 
   it('thưởng sau trận cân bằng: thắng online 50 XP/35 xu, thua 18/12, hòa 30/22, offline thắng 22/10', () => {
+    // (giá trị bên dưới phải khớp shared/items.ts)
     const winOn = rewardFor('win', true);
     const loseOn = rewardFor('lose', true);
     const drawOn = rewardFor('draw', true);
@@ -129,5 +141,83 @@ describe('đạo cụ trong trận', () => {
       expect(r.xp).toBeGreaterThan(0);
       expect(r.coins).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('phù phép vũ khí (rèn ngẫu nhiên)', () => {
+  const base = { range: 34, cooldown: 0.5, damage: 16, knockback: 80, speed: 92, hp: 120 };
+
+  it('có 5 dòng phù phép, giá rèn và giá trị trong khoảng cho phép', () => {
+    expect(ENCHANT_STATS.length).toBe(5);
+    for (const stat of ENCHANT_STATS) {
+      expect(ENCHANT_INFO[stat].name.length).toBeGreaterThan(0);
+      expect(ENCHANT_INFO[stat].desc(6)).toContain('6%');
+    }
+    expect(ENCHANT_COST).toBe(40);
+    expect(ENCHANT_MIN).toBe(3);
+    expect(ENCHANT_MAX).toBe(12);
+  });
+
+  it('chuẩn hóa phù phép: mã lạ trả về null, giá trị bị kẹp 3..12', () => {
+    expect(normalizeEnchant({ stat: 'damage', value: 6 })).toEqual({ stat: 'damage', value: 6 });
+    expect(normalizeEnchant({ stat: 'hp', value: 99 })).toEqual({ stat: 'hp', value: ENCHANT_MAX });
+    expect(normalizeEnchant({ stat: 'speed', value: 0 })).toEqual({ stat: 'speed', value: ENCHANT_MIN });
+    expect(normalizeEnchant({ stat: 'luck', value: 5 })).toBeNull();
+    expect(normalizeEnchant({ stat: 'range', value: 'abc' })).toBeNull();
+    expect(normalizeEnchant(null)).toBeNull();
+    expect(normalizeEnchant(undefined)).toBeNull();
+    expect(normalizeEnchant('damage')).toBeNull();
+  });
+
+  it('rèn ngẫu nhiên theo rng: đủ 3 bậc Thường, Hiếm, Cực phẩm', () => {
+    const seq = (arr: number[]) => {
+      let i = 0;
+      return () => arr[i++ % arr.length];
+    };
+    expect(rollEnchant(seq([0, 0, 0]))).toEqual({ stat: 'damage', value: 3 });
+    expect(rollEnchant(seq([0.5, 0.7, 0.5]))).toEqual({ stat: 'cooldown', value: 6 });
+    expect(rollEnchant(seq([0.99, 0.95, 0.99]))).toEqual({ stat: 'hp', value: 10 });
+    // Chạy nhiều lần với bộ sinh giả ngẫu nhiên có hạt giống: luôn ra mã hợp lệ, giá trị 3..10
+    let seed = 12345;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const e = rollEnchant(rng);
+      expect(ENCHANT_STATS).toContain(e.stat);
+      expect(Number.isInteger(e.value)).toBe(true);
+      expect(e.value).toBeGreaterThanOrEqual(3);
+      expect(e.value).toBeLessThanOrEqual(10);
+      seen.add(e.stat);
+    }
+    expect(seen.size).toBe(5);
+    expect(enchantTier(3)).toBe('Thường');
+    expect(enchantTier(5)).toBe('Hiếm');
+    expect(enchantTier(8)).toBe('Cực phẩm');
+  });
+
+  it('cộng phù phép vào chỉ số vũ khí, không sửa chỉ số gốc', () => {
+    expect(applyEnchant(base, null)).toEqual(base);
+    expect(applyEnchant(base, undefined)).toEqual(base);
+    expect(applyEnchant(base, { stat: 'damage', value: 10 }).damage).toBeCloseTo(17.6);
+    expect(applyEnchant(base, { stat: 'range', value: 6 }).range).toBeCloseTo(36.04);
+    expect(applyEnchant(base, { stat: 'cooldown', value: 8 }).cooldown).toBeCloseTo(0.46);
+    expect(applyEnchant(base, { stat: 'speed', value: 6 }).speed).toBeCloseTo(97.52);
+    expect(applyEnchant(base, { stat: 'hp', value: 10 }).hp).toBe(132);
+    const out = applyEnchant(base, { stat: 'damage', value: 12 });
+    expect(out.damage).toBeCloseTo(17.92);
+    expect(out.hp).toBe(120);
+    expect(base.damage).toBe(16);
+    expect(applyEnchant(base, { stat: 'luck', value: 9 } as never)).toEqual(base);
+  });
+
+  it('nhãn hiển thị phù phép đầy đủ và ngắn gọn', () => {
+    expect(enchantLabel(null)).toBe('Chưa phù phép');
+    expect(enchantLabel({ stat: 'damage', value: 6 })).toBe('Sắc bén · +6% sát thương (Hiếm)');
+    expect(enchantLabel({ stat: 'cooldown', value: 9 })).toBe('Nhanh tay · -9% hồi chiêu (Cực phẩm)');
+    expect(enchantShort({ stat: 'hp', value: 4 })).toBe('Bền bỉ +4% máu tối đa');
+    expect(enchantShort(null)).toBe('');
   });
 });

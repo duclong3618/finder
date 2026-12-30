@@ -4,13 +4,13 @@ Game 2D pixel nhìn từ trên xuống, chơi trên trình duyệt điện tho�
 
 Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 
-## Trạng thái: Giai đoạn 2 — phòng online 1v1 + 7 loại vũ khí
+## Trạng thái: Giai đoạn 2 — phòng online 1v1 + 8 loại vũ khí
 
 Đã có:
 
 - **Âm thanh:** tiếng chiêu, trúng đòn, đạo cụ, thắng/thua tổng hợp bằng WebAudio (`client/src/game/sound.ts`); nút 🔊 ở cạnh dưới để tắt/bật, lựa chọn lưu trên máy.
 
-- **7 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**
+- **8 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**
 
   | Loại | Chức nghiệp | Nội tại | Chiêu thường (J / K / L) | Chiêu cuối (U) |
   |---|---|---|---|---|
@@ -21,26 +21,29 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   | Đinh ba | Hải vương | Mọi đòn gây thêm 8% sát thương | Đâm ba mũi · Lướt sóng · Xoáy nước | **Hải Triều Nộ** — sóng lớn quanh người |
   | Ngựa đồng | Kỵ sĩ đồng | Tốc chạy +12% | Húc đồng · Phi nước đại · Vó ngựa sắt | **Vạn Mã Bôn Đằng** — lao xuyên 210 px |
   | Trọng kích | Trọng binh (máu cao nhất) | Bỏ qua giảm sát thương áp sát của Kiếm sĩ, +10% sát thương | Đập búa · Xung kích · Bão sắt | **Thiên Thạch Kích** — đập đất cực mạnh |
+  | Trượng phép | Pháp sư (máu thấp) | Cầu lửa xuyên mục tiêu, trúng làm chậm nhẹ; tự nhắm xa | Cầu lửa · Dịch chuyển · Vòng băng | **Thiên Thạch** — sao lửa rơi xuống chỗ đối thủ |
 
   Chiêu cuối hồi 22 giây, hiệu ứng lớn (vòng xung kích, tia lửa, quầng sáng, rung màn hình, vệt tên, mưa tên rơi…).
   Phím máy tính: WASD / mũi tên để đi, **J K L U** hoặc **1 2 3 4** để đánh, **Z X C** dùng đạo cụ. Điện thoại: chạm nửa trái màn hình để đi (cần ảo hiện ngay chỗ ngón tay), 4 nút chiêu ở nửa phải (nút to nhất là đòn thường), 3 nút đạo cụ ở hàng trên; có rung phản hồi, vòng sáng khi bấm trúng nút và nút toàn màn hình ở góc phải trên.
 
-- **Sảnh chọn loại vũ khí:** 7 thẻ (Kiếm, Cung, Rìu, Giáo, Đinh ba, Ngựa đồng, Trọng kích) kèm mô tả chiêu và nội tại. Lựa chọn lưu trên máy (`localStorage`, khóa `sd4n_kind_v1`).
+- **Sảnh chọn loại vũ khí:** 8 thẻ (Kiếm, Cung, Rìu, Giáo, Đinh ba, Ngựa đồng, Trọng kích, Trượng phép) kèm mô tả chiêu và nội tại. Lựa chọn lưu trên máy (`localStorage`, khóa `sd4n_kind_v1`).
 - **Vẽ vũ khí:** khung vẽ 128×128 có điểm cầm, hình mờ gợi ý theo loại, 8 màu, 3 cỡ nét, tẩy, hoàn tác, xóa hết, **mẫu vẽ theo loại đang chọn**, mực không giới hạn. Bản vẽ lưu trên máy (`sd4n_weapon_v1`).
 - **Chỉ số tính từ hình vẽ** (lệch ±20% so với mức chuẩn, riêng sát thương tối đa +40%):
   - Dài → tầm đánh xa hơn, hồi đòn lâu hơn.
   - Vẽ càng đẹp (nhiều màu, đối xứng, liền nét, có hình dáng) → sát thương (-20%..+40%) và đẩy lùi cao hơn.
   - Màu chủ đạo chỉ đổi màu hiệu ứng chiêu.
-  - Máu tối đa theo loại (Cung 102, Kiếm/Giáo/Ngựa đồng 120, Đinh ba 126, Rìu 132, Trọng kích 138).
+  - Máu tối đa theo loại (Cung 102, Kiếm/Giáo/Ngựa đồng 120, Đinh ba 126, Rìu 132, Trọng kích 138, Pháp sư 108).
 - **Cấp độ nhân vật + cửa hàng + đạo cụ:**
   - Hồ sơ lưu trên máy (`sd4n_profile_v1`): XP, xu, túi đạo cụ. Hồ sơ mới: Lv.1, 70 xu, Né 1, Núp 1, Thuốc 1.
   - Thắng online +50 XP, +35 xu; thua +18 XP, +12 xu; hòa +30 XP, +22 xu; hạ hình nộm offline +22 XP, +10 xu (thua offline +8 XP, +3 xu). Cấp tối đa 10; ngưỡng lên cấp `50 + 30 × cấp` XP (Lv.1→2: 80 XP, Lv.9→10: 320 XP, tổng Lv.1→10: 1800 XP); mỗi cấp +2% máu tối đa, +1% sát thương (máy chủ tự tính lại máu và sát thương theo cấp gửi lên, kẹp 1..10).
+  - **Mực đặc biệt (trong màn vẽ):** Thường, Phát sáng, Cầu vồng, Lửa, Băng, Điện. Mực đổi màu nét vẽ và đổi hiệu ứng chiêu thức (màu nhấn, hạt lửa, mảnh băng, tia chớp, sao lấp lánh, vòng cung cầu vồng). Để "Thường" thì chiêu tự đổi theo màu chủ đạo của vũ khí: đỏ/cam → lửa, vàng → phát sáng, xanh lam/ngọc → băng, tím → điện; màu xám/khác giữ hiệu ứng gốc. Mực được lưu trên máy, gửi lên máy chủ khi đấu online và hiện ở sảnh chờ.
   - **Cửa hàng:** mua đạo cụ bằng xu (túi tối đa 9 mỗi loại).
   - **3 đạo cụ dùng trong trận** (mỗi lần dùng mất 1 cái; online máy chủ tự kiểm tra túi, hồi chiêu và giới hạn mang theo mỗi trận; offline dùng thử miễn phí):
     - **Né (Z)** — 35 xu, hồi 6 giây, mang tối đa **1**/trận: lộn nhanh 64 px, bất tử 0,25 giây, tránh mọi đòn.
     - **Núp (X)** — 50 xu, hồi 10 giây, mang tối đa **1**/trận: ẩn mình 1,2 giây, đối thủ mất tự nhắm (kể cả mưa tên), đi chậm hơn (55%); ra chiêu thì hiện hình.
     - **Thuốc (C)** — 40 xu, hồi 5 giây, mang tối đa **2**/trận: hồi ngay 25% máu tối đa.
     - Đạo cụ không mang theo vẫn nằm trong túi; sau trận chỉ trừ đúng số đã dùng.
+  - **Rèn phù phép vũ khí:** 40 xu một lần rèn, ra ngẫu nhiên 1 dòng phù phép gắn vào vũ khí (rèn lại thay dòng cũ). 5 dòng: Sắc bén (+sát thương), Trường khí (+tầm đánh), Nhanh tay (-hồi chiêu), Phong hành (+tốc chạy), Bền bỉ (+máu tối đa). Bậc: 60% Thường (+3–4%), 30% Hiếm (+5–7%), 10% Cực phẩm (+8–10%). Dùng cả offline lẫn online; máy chủ tự kẹp mã lạ về không có và cộng lại chỉ số khi đấu.
 - **Chơi thử offline:** hình nộm 320 máu, đủ 4 chiêu của loại đang chọn, chiêu tự nhắm vào địch gần nhất trong tầm (Cung thủ nhắm xa hơn).
 - **Đánh quái (offline, nút ở sảnh):** chọn 1 trong 4 chức nghiệp (Kiếm sĩ, Cung thủ, Pháp sư, Sát thủ) và 15 vũ khí, gồm Trượng phép cho Pháp sư; sống qua các đợt quái trên bản đồ Đảo Dung Nham, gặp trùm mỗi 3 đợt. Đứng lên hố lửa sẽ mất máu.
 - **Bảng xếp hạng (nút ở sảnh):** lưu top 10 trận Đánh quái tốt nhất trên máy (`sd4n_rank_v1`): tên, nghề, vũ khí, đợt, số quái hạ, ngày.
@@ -54,7 +57,7 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   - Sau trận: **Đấu lại** (về sảnh, chủ phòng bắt đầu ván mới) hoặc **Về sảnh chờ**.
   - **Vào lại khi mất mạng:** mất kết nối được giữ ghế 12 giây; tự vào lại và nhận lại trạng thái trận (`resume`), tải lại trang giữa trận cũng tự vào lại nhờ mã phiên trong `sessionStorage`.
 
-Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, Pháp sư (online), nhạc nền, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
+Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
 
 ## Công nghệ
 
@@ -62,7 +65,7 @@ Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, Pháp sư (online), nh�
 - **Dùng chung (`shared/`):** `weapon.ts` (loại vũ khí, bộ chiêu, nội tại, chỉ số), `items.ts` (cấp độ, đạo cụ, thưởng trận), `pvp.ts` (giao thức phòng, nén ảnh vũ khí, luật va chạm). Chạy chung ở máy khách và máy chủ.
 - **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`) + Colyseus 0.18 (`DuelRoom`, tối đa 2 người/phòng). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
 - **Sân đấu:** nền đá kiểu bàn cờ có huy hiệu rune giữa sân, quầng sáng, cờ treo tường, bốn cột lửa có quầng ấm và hạt than bay.
-- **Kiểm thử:** Vitest (37 bài) + kịch bản e2e 2 máy khách tự động (`scripts/e2e-pvp.mjs`).
+- **Kiểm thử:** Vitest (52 bài) + kịch bản e2e 2 máy khách tự động (`scripts/e2e-pvp.mjs`).
 
 ## Cấu trúc dự án
 

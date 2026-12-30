@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
-import type { WeaponKind } from '../../../shared/weapon';
-import type { ItemCounts, ItemId } from '../../../shared/items';
+import type { InkEffect, WeaponKind } from '../../../shared/weapon';
+import type { Enchant, ItemCounts, ItemId } from '../../../shared/items';
 import type {
   EndMsg,
   LobbyMsg,
@@ -144,8 +144,13 @@ export class OnlineSession {
     this.room?.send('hello', { name });
   }
 
-  sendWeapon(bytes: Uint8Array, kind: WeaponKind): void {
-    this.room?.send('weapon', { data: bytes, kind });
+  sendWeapon(
+    bytes: Uint8Array,
+    kind: WeaponKind,
+    effect: InkEffect = 'none',
+    enchant: Enchant | null = null,
+  ): void {
+    this.room?.send('weapon', { data: bytes, kind, effect, enchant });
   }
 
   setReady(value: boolean): void {

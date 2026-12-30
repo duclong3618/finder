@@ -3,7 +3,9 @@ import {
   ITEM_INFO,
   MAX_ITEM_STACK,
   levelFromXp,
+  normalizeEnchant,
   normalizeItemCounts,
+  type Enchant,
   type ItemId,
   type MatchReward,
 } from '../../shared/items';
@@ -15,10 +17,12 @@ export interface Profile {
   xp: number;
   coins: number;
   items: Record<ItemId, number>;
+  /** Phù phép đang gắn vào vũ khí (null = chưa rèn). */
+  enchant: Enchant | null;
 }
 
 export function defaultProfile(): Profile {
-  return { xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 } };
+  return { xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null };
 }
 
 function clampInt(v: unknown, lo: number, hi: number): number {
@@ -36,6 +40,7 @@ export function loadProfile(): Profile {
       xp: clampInt(o.xp, 0, 1000000),
       coins: clampInt(o.coins, 0, MAX_COINS),
       items: normalizeItemCounts(o.items),
+      enchant: normalizeEnchant(o.enchant),
     };
   } catch {
     return defaultProfile();

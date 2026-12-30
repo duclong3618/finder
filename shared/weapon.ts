@@ -3,7 +3,6 @@
 export const CANVAS_SIZE = 128;
 export const GRIP = { x: 64, y: 112 } as const;
 
-export const MIN_INK = 40;
 export const MIN_LENGTH = 14;
 
 export interface WeaponStats {
@@ -47,14 +46,32 @@ export function lengthFactor(lengthPx: number): number {
   return clamp01((lengthPx - MIN_LENGTH) / (GRIP.y - 12 - MIN_LENGTH));
 }
 
+/** 0 = ít mực, 1 = đầy mực. Không có giới hạn mực; chỉ dùng để tính chỉ số. */
+export function inkFactor(inkPx: number): number {
+  return clamp01(inkPx / 1200);
+}
+
+function hueOf(r: number, g: number, b: number): number {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d < 1e-6) return -1;
+  let h: number;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return ((h * 60) + 360) % 360;
+}
+
 /**
- * Chấm độ đẹp 0..1 từ ảnh RGBA 128x128. Máy không hiểu thẩm mỹ, chỉ đo vài dấu hiệu:
- * phối nhiều màu, đối xứng trái/phải, nét liền một khối, có hình dáng (không tô kín), đủ chi tiết.
+ * Chấm độ đẹp 0..1 từ ảnh RGBA 128x128. Gom các sắc gần nhau thành một nhóm màu,
+ * thưởng phối sắc, đối xứng, nét liền và có hình dáng; phạt tô kín và chấm bừa rải rác.
  */
 export function beautyScore(data: Uint8Array | Uint8ClampedArray): number {
   const N = CANVAS_SIZE;
   const on = (i: number): boolean => data[i * 4 + 3] > 127;
-  const colors = new Map<number, number>();
+  const hues: number[] = [];
+  let neutral = 0;
   let ink = 0;
   let mirrored = 0;
   let minX = N, maxX = 0, minY = N, maxY = 0;
@@ -63,13 +80,27 @@ export function beautyScore(data: Uint8Array | Uint8ClampedArray): number {
       const i = y * N + x;
       if (!on(i)) continue;
       ink++;
-      const key = (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2];
-      colors.set(key, (colors.get(key) ?? 0) + 1);
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      const h = hueOf(r, g, b);
+      if (h < 0 || Math.max(r, g, b) - Math.min(r, g, b) < 24) neutral++;
+      else hues.push(h);
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     }
   }
   if (ink === 0) return 0;
+  hues.sort((a, b) => a - b);
+  let groups = neutral > ink * 0.04 ? 1 : 0;
+  if (hues.length) {
+    groups++;
+    let start = 0;
+    for (let i = 1; i <= hues.length; i++) {
+      if (i === hues.length || hues[i] - hues[start] > 30) {
+        if (i - start >= ink * 0.025) groups++;
+        start = i;
+      }
+    }
+  }
   // Đối xứng quanh trục giữa của chính hình vẽ (lệch 2 px vẫn tính).
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
@@ -104,20 +135,70 @@ export function beautyScore(data: Uint8Array | Uint8ClampedArray): number {
     }
     biggest = Math.max(biggest, size);
   }
-  const palette = [...colors.values()].filter((c) => c >= ink * 0.03).length;
   const fill = ink / ((maxX - minX + 1) * (maxY - minY + 1));
   // Tô kín khung chữ nhật thì gần như không có hình dáng.
-  const shape = clamp01((0.95 - fill) / 0.35);
-  const detail = clamp01(ink / 700);
+  const shape = clamp01((0.92 - fill) / 0.42);
+  const fillPenalty = fill > 0.86 ? 0.35 : 1;
+  const wasted = 1 - biggest / ink;
+  const scatter = clamp01((wasted - 0.12) / 0.45);
+  const detail = clamp01(ink / 450);
   const score =
-    0.4 * clamp01((palette - 1) / 3) + 0.3 * (mirrored / ink) + 0.3 * clamp01((biggest / ink - 0.5) / 0.5);
-  const clean = 0.3 + 0.7 * (biggest / ink);
-  return clamp01(score * (0.3 + 0.7 * shape) * (0.4 + 0.6 * detail) * clean);
+    0.36 * clamp01((groups - 1) / 3) +
+    0.28 * (mirrored / ink) +
+    0.36 * clamp01((biggest / ink - 0.4) / 0.6);
+  const clean = (1 - 0.85 * scatter) * fillPenalty;
+  return clamp01(score * (0.25 + 0.75 * shape) * (0.45 + 0.55 * detail) * clean);
+}
+
+/* ---------- Mực đặc biệt và hiệu ứng chiêu ---------- */
+
+export type InkEffect = 'none' | 'glow' | 'rainbow' | 'fire' | 'ice' | 'electric';
+
+export const INK_EFFECTS: readonly InkEffect[] = ['none', 'glow', 'rainbow', 'fire', 'ice', 'electric'];
+
+export const INK_EFFECT_INFO: Record<InkEffect, { name: string }> = {
+  none: { name: 'Thường' },
+  glow: { name: 'Phát sáng' },
+  rainbow: { name: 'Cầu vồng' },
+  fire: { name: 'Lửa' },
+  ice: { name: 'Băng' },
+  electric: { name: 'Điện' },
+};
+
+export function normalizeInkEffect(raw: unknown): InkEffect {
+  return typeof raw === 'string' && (INK_EFFECTS as readonly string[]).includes(raw) ? (raw as InkEffect) : 'none';
+}
+
+/**
+ * Hiệu ứng chiêu thực tế của vũ khí.
+ * Chọn mực đặc biệt thì dùng đúng hiệu ứng đó.
+ * Chọn "Thường" thì đoán theo màu chủ đạo: đỏ/cam → lửa, vàng → phát sáng,
+ * xanh lam → băng, tím → điện; màu xám hay màu khác giữ hiệu ứng gốc.
+ */
+export function resolveSkillEffect(effect: unknown, color: number): InkEffect {
+  const e = normalizeInkEffect(effect);
+  if (e !== 'none') return e;
+  const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  if (max < 160 || d / max < 0.35) return 'none';
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = ((h * 60) + 360) % 360;
+  if (h < 30 || h >= 340) return 'fire';
+  if (h < 70) return 'glow';
+  if (h >= 170 && h < 255) return 'ice';
+  if (h >= 255 && h < 340) return 'electric';
+  return 'none';
+}
+
+/** Hiệu ứng chiêu của một vũ khí (đã gồm cả đoán theo màu). */
+export function skillEffectOf(weapon: { effect?: unknown; color: number }): InkEffect {
+  return resolveSkillEffect(weapon.effect, weapon.color);
 }
 
 /* ---------- Loại vũ khí ---------- */
 
-export type WeaponKind = 'sword' | 'bow' | 'axe' | 'spear' | 'trident' | 'horse' | 'mace';
+export type WeaponKind = 'sword' | 'bow' | 'axe' | 'spear' | 'trident' | 'horse' | 'mace' | 'mage';
 
 export const WEAPON_KINDS: readonly WeaponKind[] = [
   'sword',
@@ -127,6 +208,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = [
   'trident',
   'horse',
   'mace',
+  'mage',
 ];
 
 export interface KindInfo {
@@ -199,6 +281,14 @@ export const KIND_INFO: Record<WeaponKind, KindInfo> = {
     hpMul: 1.15,
     blurb: 'Chậm, máu nhiều, đập búa nặng và đẩy lùi rất mạnh.',
   },
+  mage: {
+    name: 'Pháp sư',
+    role: 'Trượng phép',
+    icon: '🪄',
+    passive: 'Cầu lửa xuyên mục tiêu, trúng làm chậm nhẹ',
+    hpMul: 0.9,
+    blurb: 'Bắn cầu lửa, dịch chuyển, vòng băng và chiêu cuối Thiên Thạch.',
+  },
 };
 
 export function normalizeKind(raw: unknown): WeaponKind {
@@ -219,7 +309,7 @@ export function weaponStats(lengthPx: number, beauty: number, kind: WeaponKind =
   return {
     range: BASE_STATS.range * (1 - STAT_LIMIT + 2 * STAT_LIMIT * L),
     cooldown: BASE_STATS.cooldown * (1 - STAT_LIMIT + 2 * STAT_LIMIT * L),
-    damage: BASE_STATS.damage * (1 - STAT_LIMIT + 3 * STAT_LIMIT * B),
+    damage: BASE_STATS.damage * (1 - STAT_LIMIT + 2 * STAT_LIMIT * B),
     knockback: BASE_STATS.knockback * (1 - STAT_LIMIT + 2 * STAT_LIMIT * B),
     speed: BASE_STATS.speed,
     hp: Math.round(BASE_STATS.hp * KIND_INFO[kind].hpMul),
@@ -631,6 +721,60 @@ export const SKILL_KITS: Record<WeaponKind, SkillDef[]> = {
       ult: true,
     }),
   ],
+  mage: [
+    skill({
+      id: 'shot',
+      name: 'Cầu lửa',
+      key1: 'J',
+      key2: '1',
+      damageMul: 1.05,
+      knockbackMul: 0.85,
+      cd: (s) => s.cooldown * 1.05,
+      reach: (s) => 135 + s.range * 1.4,
+      halfWidth: 8,
+      speed: 330,
+      pierce: true,
+      radius: noRadius,
+    }),
+    skill({
+      id: 'dash',
+      name: 'Dịch chuyển',
+      key1: 'K',
+      key2: '2',
+      damageMul: 0,
+      knockbackMul: 0,
+      cd: () => 4.5,
+      reach: () => 78,
+      halfWidth: 0,
+      radius: noRadius,
+    }),
+    skill({
+      id: 'spin',
+      name: 'Vòng băng',
+      key1: 'L',
+      key2: '3',
+      damageMul: 1.15,
+      knockbackMul: 1.3,
+      cd: () => 6.5,
+      reach: () => 0,
+      halfWidth: 0,
+      radius: (s) => 26 + s.range * 1.15,
+    }),
+    skill({
+      id: 'rain',
+      name: 'Thiên Thạch',
+      key1: 'U',
+      key2: '4',
+      damageMul: 2.1,
+      knockbackMul: 1.5,
+      cd: () => 22,
+      reach: () => 0,
+      halfWidth: 0,
+      radius: (s) => 48 + s.range * 1.1,
+      delay: 0.38,
+      ult: true,
+    }),
+  ],
 };
 
 export function skillKit(kind: WeaponKind): SkillDef[] {
@@ -655,6 +799,11 @@ export const KIND_PASSIVE = {
   maceDmgMul: 1.1,
   /** Ngựa đồng: chạy nhanh hơn. */
   horseSpeedMul: 1.12,
+  /** Pháp sư: tự nhắm xa hơn. */
+  mageAimBonus: 90,
+  /** Pháp sư: đòn trúng làm chậm đối thủ 1,5 giây. */
+  mageSlowDur: 1.5,
+  mageSlowFactor: 0.8,
 };
 
 /** Tốc độ di chuyển thực tế sau nội tại loại vũ khí. */
@@ -699,6 +848,7 @@ export function skillReach(kind: WeaponKind, def: SkillDef, s: WeaponStats): num
 /** Tầm tự nhắm: địch gần nhất trong khoảng này sẽ bị nhắm tới. */
 export function aimRange(s: WeaponStats, kind: WeaponKind = 'sword'): number {
   if (kind === 'bow') return Math.max(150, s.range * 2.4 + 90);
+  if (kind === 'mage') return Math.max(160, s.range * 2 + KIND_PASSIVE.mageAimBonus);
   return 20 + s.range * 0.8 + 16;
 }
 
@@ -748,7 +898,7 @@ export function analyzeWeaponPixels(
   const k = Math.min(1.8, 225 / m);
   const ch = (v: number): number => Math.max(0, Math.min(255, Math.round(v * k)));
   const color = (ch(r) << 16) | (ch(g) << 8) | ch(b);
-  const valid = ink >= MIN_INK && length >= MIN_LENGTH;
+  const valid = ink >= 1 && length >= MIN_LENGTH;
   return {
     inkPx: ink,
     lengthPx: length,

@@ -32,12 +32,6 @@ export function slash(s: Phaser.Scene, x: number, y: number, angle: number, r: n
   s.tweens.add({ targets: g, rotation: angle + 0.9, alpha: 0, duration: 180, onComplete: () => g.destroy() });
 }
 
-export function damageText(s: Phaser.Scene, x: number, y: number, n: number): void {
-  const t = s.add.text(x, y - 8, String(Math.round(n)), { fontFamily: 'monospace', fontSize: n >= 50 ? '14px' : '10px',
-    color: n >= 50 ? '#ffd166' : '#ffffff', stroke: '#141022', strokeThickness: 3 }).setOrigin(0.5).setDepth(19);
-  s.tweens.add({ targets: t, y: y - 28, alpha: 0, duration: 520, onComplete: () => t.destroy() });
-}
-
 export function trail(s: Phaser.Scene, x: number, y: number, r: number, color: number): void {
   const p = s.add.circle(x, y, r, color, 0.6).setBlendMode(ADD).setDepth(6);
   s.tweens.add({ targets: p, alpha: 0, scale: 0.2, duration: 180, onComplete: () => p.destroy() });

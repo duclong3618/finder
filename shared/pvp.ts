@@ -4,10 +4,11 @@ import {
   CANVAS_SIZE,
   clamp,
   aimRange,
+  type InkEffect,
   type WeaponKind,
   type WeaponStats,
 } from './weapon';
-import type { ItemCounts, ItemId } from './items';
+import type { Enchant, ItemCounts, ItemId } from './items';
 
 export const ARENA_W = 640;
 export const ARENA_H = 360;
@@ -50,6 +51,7 @@ export function packWeaponRgba(rgba: Uint8Array): Uint8Array | null {
   if (rgba.length !== WEAPON_PIXELS * 4) return null;
   const out: number[] = [];
   let i = 0;
+  let runs = 0;
   while (i < WEAPON_PIXELS) {
     const p = i * 4;
     const r = rgba[p];
@@ -64,6 +66,8 @@ export function packWeaponRgba(rgba: Uint8Array): Uint8Array | null {
     }
     if (out.length + 5 > MAX_WEAPON_PACKED) return null;
     out.push(run, r, g, b, a);
+    runs++;
+    if (runs > 8192) return null;
     i += run;
   }
   return new Uint8Array(out);
@@ -136,6 +140,10 @@ export interface NetWeapon {
   stats: WeaponStats;
   color: number;
   lengthPx: number;
+  /** Mực đặc biệt của vũ khí (đổi hiệu ứng chiêu). */
+  effect: InkEffect;
+  /** Phù phép ngẫu nhiên gắn vào vũ khí (nếu có). */
+  enchant: Enchant | null;
 }
 
 export interface LobbyPlayer {

@@ -2,18 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_STATS,
   GRIP,
+  INK_EFFECTS,
+  INK_EFFECT_INFO,
   KIND_INFO,
   KIND_PASSIVE,
-  MAX_INK,
   SKILL_KITS,
   WEAPON_KINDS,
   STAT_LIMIT,
+  aimRange,
   inkFactor,
   lengthFactor,
   modifyDamage,
   modifyKnockback,
   moveSpeed,
+  normalizeInkEffect,
   normalizeKind,
+  resolveSkillEffect,
+  skillEffectOf,
   skillKit,
   skillReach,
   weaponStats,
@@ -23,8 +28,8 @@ describe('chỉ số vũ khí tự vẽ', () => {
   it('mọi chỉ số chỉ lệch trong khoảng ±20% so với mức chuẩn', () => {
     const keys = ['range', 'cooldown', 'damage', 'knockback', 'speed'] as const;
     for (let len = 0; len <= 140; len += 7) {
-      for (let ink = 0; ink <= MAX_INK + 200; ink += 50) {
-        const s = weaponStats(len, ink);
+      for (let beauty = 0; beauty <= 1.001; beauty += 0.2) {
+        const s = weaponStats(len, beauty);
         for (const key of keys) {
           const ratio = s[key] / BASE_STATS[key];
           expect(ratio).toBeGreaterThanOrEqual(1 - STAT_LIMIT - 1e-9);
@@ -42,12 +47,11 @@ describe('chỉ số vũ khí tự vẽ', () => {
     expect(long.cooldown).toBeGreaterThan(short.cooldown);
   });
 
-  it('nhiều mực thì sát thương và đẩy lùi cao hơn nhưng đi chậm hơn', () => {
-    const thin = weaponStats(70, 200);
-    const thick = weaponStats(70, 1200);
+  it('nhiều mực thì sát thương và đẩy lùi cao hơn', () => {
+    const thin = weaponStats(70, inkFactor(200));
+    const thick = weaponStats(70, inkFactor(1200));
     expect(thick.damage).toBeGreaterThan(thin.damage);
     expect(thick.knockback).toBeGreaterThan(thin.knockback);
-    expect(thick.speed).toBeLessThan(thin.speed);
   });
 
   it('hệ số chiều dài và mực luôn nằm trong [0, 1]', () => {
@@ -55,8 +59,8 @@ describe('chỉ số vũ khí tự vẽ', () => {
     expect(lengthFactor(GRIP.y)).toBe(1);
     expect(lengthFactor(999)).toBe(1);
     expect(inkFactor(-10)).toBe(0);
-    expect(inkFactor(MAX_INK / 2)).toBeCloseTo(0.5);
-    expect(inkFactor(MAX_INK * 5)).toBe(1);
+    expect(inkFactor(600)).toBeCloseTo(0.5);
+    expect(inkFactor(5000)).toBe(1);
   });
 
   it('máu tối đa theo loại vũ khí: cung thấp hơn, rìu cao hơn', () => {
@@ -68,9 +72,9 @@ describe('chỉ số vũ khí tự vẽ', () => {
   });
 });
 
-describe('5 loại vũ khí và bộ chiêu', () => {
-  it('có đủ 7 loại: cung, kiếm, rìu, giáo, đinh ba, ngựa đồng, trọng kích', () => {
-    expect([...WEAPON_KINDS].sort()).toEqual(['axe', 'bow', 'horse', 'mace', 'spear', 'sword', 'trident']);
+describe('8 loại vũ khí và bộ chiêu', () => {
+  it('có đủ 8 loại: cung, kiếm, rìu, giáo, đinh ba, ngựa đồng, trọng kích, pháp sư', () => {
+    expect([...WEAPON_KINDS].sort()).toEqual(['axe', 'bow', 'horse', 'mace', 'mage', 'spear', 'sword', 'trident']);
     expect(normalizeKind('bow')).toBe('bow');
     expect(normalizeKind('trident')).toBe('trident');
     expect(normalizeKind('horse')).toBe('horse');
@@ -110,7 +114,24 @@ describe('5 loại vũ khí và bộ chiêu', () => {
     expect(SKILL_KITS.trident[3].name).toBe('Hải Triều Nộ');
     expect(SKILL_KITS.horse[3].name).toBe('Vạn Mã Bôn Đằng');
     expect(SKILL_KITS.mace[3].name).toBe('Thiên Thạch Kích');
-    expect(new Set(ults).size).toBe(7);
+    expect(SKILL_KITS.mage[0].name).toBe('Cầu lửa');
+    expect(SKILL_KITS.mage[3].name).toBe('Thiên Thạch');
+    expect(SKILL_KITS.mage[3].cd(BASE_STATS)).toBe(22);
+  });
+
+  it('pháp sư: cầu lửa xuyên, dịch chuyển, vòng băng, thiên thạch và tự nhắm xa', () => {
+    const kit = skillKit('mage');
+    expect(kit.map((k) => k.id)).toEqual(['shot', 'dash', 'spin', 'rain']);
+    expect(kit[0].pierce).toBe(true);
+    expect(kit[1].damageMul).toBe(0);
+    expect(kit[2].radius(BASE_STATS)).toBeGreaterThan(20);
+    expect(kit[3].ult).toBe(true);
+    expect(kit[3].delay).toBeGreaterThan(0);
+    const s = weaponStats(60, 600, 'mage');
+    expect(s.hp).toBe(Math.round(BASE_STATS.hp * 0.9));
+    expect(aimRange(s, 'mage')).toBeGreaterThan(aimRange(s, 'sword'));
+    expect(KIND_PASSIVE.mageSlowFactor).toBeLessThan(1);
+    expect(KIND_PASSIVE.mageSlowDur).toBeGreaterThan(0);
   });
 
   it('ngựa đồng: húc, phi nước đại, vó sắt, chiêu cuối lao xuyên và chạy nhanh hơn', () => {
@@ -189,5 +210,44 @@ describe('nội tại từng loại vũ khí', () => {
     expect(modifyDamage('trident', 'axe', 100, 50)).toBeCloseTo(108);
     expect(modifyKnockback('axe', 100)).toBeCloseTo(120);
     expect(modifyKnockback('sword', 100)).toBeCloseTo(100);
+  });
+});
+
+describe('mực đặc biệt và hiệu ứng chiêu', () => {
+  it('có đủ 6 mực đặc biệt, mực lạ thì về Thường', () => {
+    expect([...INK_EFFECTS]).toEqual(['none', 'glow', 'rainbow', 'fire', 'ice', 'electric']);
+    for (const e of INK_EFFECTS) expect(INK_EFFECT_INFO[e].name.length).toBeGreaterThan(0);
+    expect(normalizeInkEffect('fire')).toBe('fire');
+    expect(normalizeInkEffect('ice')).toBe('ice');
+    expect(normalizeInkEffect('bogus')).toBe('none');
+    expect(normalizeInkEffect(undefined)).toBe('none');
+    expect(normalizeInkEffect(42)).toBe('none');
+  });
+
+  it('chọn mực đặc biệt thì hiệu ứng chiêu theo đúng mực đó', () => {
+    expect(resolveSkillEffect('fire', 0x4f9de0)).toBe('fire');
+    expect(resolveSkillEffect('ice', 0xe2574c)).toBe('ice');
+    expect(resolveSkillEffect('electric', 0xcfd8ea)).toBe('electric');
+    expect(resolveSkillEffect('glow', 0xcfd8ea)).toBe('glow');
+    expect(resolveSkillEffect('rainbow', 0xcfd8ea)).toBe('rainbow');
+  });
+
+  it('mực Thường thì đoán hiệu ứng theo màu chủ đạo', () => {
+    expect(resolveSkillEffect('none', 0xe2574c)).toBe('fire'); // đỏ
+    expect(resolveSkillEffect('none', 0xff8c42)).toBe('fire'); // cam
+    expect(resolveSkillEffect('none', 0xffd166)).toBe('glow'); // vàng
+    expect(resolveSkillEffect('none', 0x4f9de0)).toBe('ice'); // xanh lam
+    expect(resolveSkillEffect('none', 0x3ec6b3)).toBe('ice'); // xanh ngọc
+    expect(resolveSkillEffect('none', 0x9b6be0)).toBe('electric'); // tím
+    expect(resolveSkillEffect('none', 0xcfd8ea)).toBe('none'); // xám thép
+    expect(resolveSkillEffect('none', 0x8f5e34)).toBe('none'); // nâu gỗ
+    expect(resolveSkillEffect('none', 0x5fd06a)).toBe('none'); // lục
+    expect(resolveSkillEffect(undefined, 0xe2574c)).toBe('fire');
+  });
+
+  it('skillEffectOf đọc hiệu ứng từ vũ khí, thiếu hiệu ứng thì đoán theo màu', () => {
+    expect(skillEffectOf({ effect: 'glow', color: 0xe2574c })).toBe('glow');
+    expect(skillEffectOf({ color: 0xe2574c })).toBe('fire');
+    expect(skillEffectOf({ effect: 'bogus', color: 0xcfd8ea })).toBe('none');
   });
 });

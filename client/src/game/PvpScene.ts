@@ -3,8 +3,10 @@ import {
   CANVAS_SIZE,
   GRIP,
   KIND_INFO,
+  KIND_PASSIVE,
   clamp,
   moveSpeed,
+  skillEffectOf,
   skillKit,
   type SkillDef,
   type WeaponKind,
@@ -52,8 +54,8 @@ import {
 } from './pixelArt';
 import {
   fxBurst,
-  fxDamageText,
   fxDodge,
+  fxFireHit,
   fxHide,
   fxHitSpark,
   fxPotion,
@@ -77,6 +79,8 @@ import {
   skillFontSize,
   skillLabel,
 } from './touch';
+import { HitFeel } from './hitFeel';
+import { UltShow } from './ultShow';
 
 export interface PvpSceneData {
   session: OnlineSession;
@@ -129,6 +133,9 @@ interface Fighter {
   hidden: boolean;
   /** Đang núp trong bụi cỏ (ẩn với đối thủ). */
   bushHidden: boolean;
+  /** Bị Pháp sư trúng đòn, đi chậm tạm thời. */
+  slow: number;
+  fireGlow?: Phaser.GameObjects.Image | null;
   /** 0 = đội Xanh, 1 = đội Đỏ. */
   team: number;
   invuln: boolean;
@@ -140,7 +147,7 @@ function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-/** Sân đấu online 1v1: hiển thị theo gói tin máy chủ, gửi thao tác lên máy chủ. */
+/** Sân đấu online 1v1 / 2v2: hiển thị theo gói tin máy chủ, gửi thao tác lên máy chủ. */
 export class PvpScene extends Phaser.Scene {
   private session!: OnlineSession;
   private start!: StartMsg;
@@ -175,6 +182,12 @@ export class PvpScene extends Phaser.Scene {
   private joyG!: Phaser.GameObjects.Graphics;
   private cdTexts: Phaser.GameObjects.Text[] = [];
   private timerText!: Phaser.GameObjects.Text;
+  private hitFeel!: HitFeel;
+  private ultShow!: UltShow;
+  private koSlow = 0;
+  private winnerSeat: number | null = null;
+  private winnerZoom = 0;
+  private eventQueue: NetEvent[] = [];
 
   private joyId: number | null = null;
   private joyBase = { x: JOY.x, y: JOY.y };
@@ -196,6 +209,7 @@ export class PvpScene extends Phaser.Scene {
   }
 
   create(): void {
+    for (const f of this.fighters) if (f) f.fireGlow?.destroy();
     this.fighters = [];
     this.lastSnap = null;
     this.firstSnap = true;
@@ -425,6 +439,7 @@ export class PvpScene extends Phaser.Scene {
       afterT: 0,
       hidden: false,
       bushHidden: false,
+      slow: 0,
       team: teamOfSeat(seat),
       invuln: false,
       items: { ...init.items },
@@ -724,6 +739,12 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private onEvents(list: NetEvent[]): void {
+    this.eventQueue.push(...list);
+  }
+
+  private processEvents(): void {
+    const list = this.eventQueue;
+    this.eventQueue = [];
     for (const ev of list) {
       if (ev.k === 'slash') {
         const f = this.fighter(ev.seat);
@@ -732,15 +753,21 @@ export class PvpScene extends Phaser.Scene {
         const wide = ev.ult === true || kind === 'spear';
         const dur = ev.ult ? 0.26 : 0.15;
         f.swing = { t: dur, dur, from: wide ? -1.6 : -1.3, to: wide ? 1.6 : 1.3, base: ev.angle };
-        fxSlash(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true);
-        if (ev.ult) this.cameras.main.shake(150, ev.seat === this.mySeat ? 0.01 : 0.006);
+        fxSlash(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true, skillEffectOf(f.init.weapon));
+        if (ev.ult) {
+          this.cameras.main.shake(150, ev.seat === this.mySeat ? 0.01 : 0.006);
+          this.playUlt(f, ev.angle);
+        }
       } else if (ev.k === 'thrust') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         const kind = f.init.weapon.kind;
         f.swing = { t: 0.12, dur: 0.12, from: -0.2, to: 0.2, base: ev.angle };
-        fxThrust(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true);
-        if (ev.ult) this.cameras.main.shake(140, ev.seat === this.mySeat ? 0.009 : 0.005);
+        fxThrust(this, f.x, f.y, ev.angle, ev.reach, ev.half, f.init.weapon.color, kind, ev.ult === true, skillEffectOf(f.init.weapon));
+        if (ev.ult) {
+          this.cameras.main.shake(140, ev.seat === this.mySeat ? 0.009 : 0.005);
+          this.playUlt(f, ev.angle);
+        }
       } else if (ev.k === 'dash') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
@@ -749,50 +776,80 @@ export class PvpScene extends Phaser.Scene {
           // Lộn né: chỉ có bụi mờ
           fxBurst(this, f.x, f.y - 8, 0xcfc6ee, 6, 0.8);
         } else if (ev.ult) {
+          this.playUlt(f, ev.angle);
           // Ngựa đồng: Vạn Mã Bôn Đằng — lao xuyên qua đối thủ
           const dur = 0.22;
           f.swing = { t: dur, dur, from: -1.2, to: 1.2, base: ev.angle };
-          fxSlash(this, f.x, f.y, ev.angle, Math.max(24, f.init.stats.range + 6), 1.3, f.init.weapon.color, kind, true);
+          fxSlash(this, f.x, f.y, ev.angle, Math.max(24, f.init.stats.range + 6), 1.3, f.init.weapon.color, kind, true, skillEffectOf(f.init.weapon));
           fxBurst(this, f.x, f.y - 8, 0xffd76a, 12, 1.5);
           this.cameras.main.shake(150, ev.seat === this.mySeat ? 0.011 : 0.006);
         } else {
           f.swing = { t: 0.16, dur: 0.16, from: -1.0, to: 1.0, base: ev.angle };
-          fxSlash(this, f.x, f.y, ev.angle, Math.max(18, f.init.stats.range), 0.8, f.init.weapon.color, kind, false);
+          fxSlash(this, f.x, f.y, ev.angle, Math.max(18, f.init.stats.range), 0.8, f.init.weapon.color, kind, false, skillEffectOf(f.init.weapon));
         }
       } else if (ev.k === 'spin') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         f.spin = { t: 0.42, base: f.aim };
-        fxSpin(this, f.x, f.y, ev.radius, f.init.weapon.color, f.init.weapon.kind, ev.ult === true);
-        if (ev.ult) this.cameras.main.shake(130, 0.007);
+        fxSpin(this, f.x, f.y, ev.radius, f.init.weapon.color, f.init.weapon.kind, ev.ult === true, skillEffectOf(f.init.weapon));
+        if (ev.ult) {
+          this.cameras.main.shake(130, 0.007);
+          this.playUlt(f, f.aim);
+        }
       } else if (ev.k === 'slam') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
         f.spin = { t: 0.34, base: f.aim };
-        fxSlam(this, ev.x, ev.y - 4, ev.radius, f.init.weapon.color, f.init.weapon.kind);
+        fxSlam(this, ev.x, ev.y - 4, ev.radius, f.init.weapon.color, f.init.weapon.kind, skillEffectOf(f.init.weapon));
         this.cameras.main.shake(170, ev.seat === this.mySeat ? 0.012 : 0.007);
+        if (this.kit[3]?.ult) this.playUlt(f, 0);
       } else if (ev.k === 'shot') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
+        const kind = f.init.weapon.kind;
         f.swing = { t: 0.12, dur: 0.12, from: -0.15, to: 0.15, base: ev.angle };
         const ox = ev.x + Math.cos(ev.angle) * 14;
         const oy = ev.y - 6 + Math.sin(ev.angle) * 10;
         this.arrows.push(
-          spawnArrow(this, ox, oy, ev.angle, ev.speed, ev.dist, f.init.weapon.color, ev.ult === true),
+          spawnArrow(this, ox, oy, ev.angle, ev.speed, ev.dist, f.init.weapon.color, ev.ult === true, kind, skillEffectOf(f.init.weapon)),
         );
-        if (ev.ult) this.cameras.main.shake(110, 0.007);
+        if (ev.ult) {
+          this.cameras.main.shake(110, 0.007);
+          this.playUlt(f, ev.angle);
+        }
       } else if (ev.k === 'rain') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
-        fxRain(this, ev.x, ev.y, ev.radius, ev.delay, f.init.weapon.color);
+        fxRain(this, ev.x, ev.y, ev.radius, ev.delay, f.init.weapon.color, f.init.weapon.kind, skillEffectOf(f.init.weapon));
+        if (this.kit[3]?.ult) this.playUlt(f, -Math.PI / 2);
       } else if (ev.k === 'hit') {
         const f = this.fighter(ev.target);
         if (!f) continue;
+        const isMageHit = this.fighters.some(
+          (q) => q && teamOfSeat(q.init.seat) !== f.team && q.init.weapon.kind === 'mage',
+        );
+        if (isMageHit) {
+          f.slow = KIND_PASSIVE.mageSlowDur;
+          fxFireHit(this, ev.x, ev.y - 10, f.init.weapon.color);
+        }
+        if (f.fireGlow) {
+          f.fireGlow.destroy();
+          f.fireGlow = null;
+        }
         f.flash = 0.09;
         f.body.setTintFill(0xffffff);
         this.sparks.explode(6, ev.x, ev.y - 14);
-        fxHitSpark(this, ev.x, ev.y - 14, f.init.weapon.color);
-        fxDamageText(this, ev.amount, ev.x, ev.y - 30);
+        fxHitSpark(this, ev.x, ev.y - 14, f.init.weapon.color, skillEffectOf(f.init.weapon));
+        this.hitFeel.trigger({
+          tint: f.body,
+          x: ev.x,
+          y: ev.y - 14,
+          amount: ev.amount,
+          flash: f.flash,
+          onFlashEnd: () => {
+            if (f.body.active) f.body.clearTint();
+          },
+        });
         if (ev.target === this.mySeat) {
           this.cameras.main.shake(70, 0.004);
           haptic(28);
@@ -827,9 +884,53 @@ export class PvpScene extends Phaser.Scene {
     });
   }
 
+  private playUlt(f: Fighter, angle: number): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = CANVAS_SIZE;
+    canvas.height = CANVAS_SIZE;
+    const rgba = unpackWeaponRgba(f.init.weapon.bytes) ?? new Uint8Array(WEAPON_PIXELS * 4);
+    canvas.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(rgba), CANVAS_SIZE, CANVAS_SIZE), 0, 0);
+    const targetLen = Math.max(12, f.init.stats.range - 6);
+    const scale = clamp(targetLen / Math.max(1, f.init.weapon.lengthPx), 0.18, 2.6);
+    this.ultShow.play({
+      canvas,
+      color: f.init.weapon.color,
+      name: skillKit(f.init.weapon.kind)[3]?.name ?? 'Chiêu cuối',
+      x: f.x,
+      y: f.y,
+      aim: angle,
+      scale,
+    }, `${this.matchTime.toFixed(2)}-${f.init.seat}`);
+  }
+
   private onEnd(_e: EndMsg): void {
     this.ended = true;
+    this.koSlow = 0.6;
+    this.winnerSeat = _e.winnerTeam === null ? null : this.fighters.find((f) => f && teamOfSeat(f.init.seat) === _e.winnerTeam)?.init.seat ?? null;
+    this.winnerZoom = this.winnerSeat !== null ? 1.0 : 0;
+    if (this.winnerSeat !== null) {
+      this.cameras.main.zoomTo(1.25, 260, 'Quad.easeOut');
+      const w = this.fighter(this.winnerSeat);
+      if (w) {
+        w.weapon.setDepth(60);
+        this.tweens.add({
+          targets: w.weapon,
+          scaleX: w.weapon.scaleX * 2.1,
+          scaleY: w.weapon.scaleY * 2.1,
+          angle: w.weapon.angle + 18,
+          duration: 550,
+          ease: 'Back.easeOut',
+        });
+        this.cameras.main.pan(w.x, w.y, 550, 'Quad.easeOut');
+      }
+    }
     this.lastSent = { x: 0, y: 0 };
+    this.eventQueue = [];
+    this.hitFeel?.reset();
+    this.ultShow?.reset();
+    this.koSlow = 0;
+    this.winnerSeat = null;
+    this.winnerZoom = 0;
     this.session.sendInput(0, 0);
     const mine = this.fighter(this.mySeat);
     if (mine) this.onLeftItems?.({ ...mine.items });
@@ -838,7 +939,13 @@ export class PvpScene extends Phaser.Scene {
   /* ---------- Vòng lặp ---------- */
 
   update(_time: number, delta: number): void {
-    const dt = Math.min(delta / 1000, 0.05);
+    const rawDt = Math.min(delta / 1000, 0.05);
+    const dt = this.hitFeel.tick(this.koSlow > 0 ? rawDt * 0.28 : rawDt);
+    if (this.koSlow > 0) this.koSlow = Math.max(0, this.koSlow - rawDt);
+    if (this.winnerZoom > 0) {
+      this.winnerZoom = Math.max(0, this.winnerZoom - rawDt);
+      if (this.winnerZoom === 0) this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 260, ease: 'Sine.easeOut' });
+    }
 
     // Gửi hướng di chuyển lên máy chủ (khi đổi hướng hoặc nhắc lại mỗi 0.5 giây)
     this.sendT += dt;
@@ -880,12 +987,14 @@ export class PvpScene extends Phaser.Scene {
     if (this.arrows.length) this.arrows = this.arrows.filter((a) => !a.dead);
 
     const k = 1 - Math.exp(-dt * 20);
+    if (dt > 0) this.processEvents();
     for (const f of this.fighters) this.updateFighter(f, dt, k);
     this.updateCamera(dt);
     this.updateHud();
   }
 
   private updateCamera(dt: number): void {
+    if (this.winnerZoom > 0) return;
     const list = this.fighters.filter((f): f is Fighter => !!f);
     if (!list.length) return;
     let minX = Infinity;
@@ -945,7 +1054,18 @@ export class PvpScene extends Phaser.Scene {
       }
     }
 
+    if (f.slow > 0) f.slow = Math.max(0, f.slow - dt);
     f.c.setPosition(Math.round(f.x), Math.round(f.y));
+    const showFire = f.slow > 0 && Math.floor(this.matchTime * 12) % 2 === 0;
+    if (showFire) {
+      if (!f.fireGlow) {
+        f.fireGlow = this.add.image(0, -8, 'glow').setTint(0xff8c42).setScale(0.7).setAlpha(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(12);
+      }
+      f.fireGlow.setPosition(Math.round(f.x), Math.round(f.y) - 8);
+    } else if (f.slow <= 0 && f.fireGlow) {
+      f.fireGlow.destroy();
+      f.fireGlow = null;
+    }
     f.body.setTexture(f.walkFrame ? 'hero1' : 'hero0');
     const ax = Math.cos(f.aim);
     if (Math.abs(ax) > 0.15) f.body.setFlipX(ax < 0);

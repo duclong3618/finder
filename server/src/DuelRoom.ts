@@ -6,7 +6,9 @@ import {
   modifyDamage,
   modifyKnockback,
   moveSpeed,
+  normalizeInkEffect,
   normalizeKind,
+  KIND_PASSIVE,
   skillKit,
   skillReach,
   type WeaponKind,
@@ -54,7 +56,9 @@ import {
   type StartMsg,
 } from '../../shared/pvp';
 import {
+  applyEnchant,
   carryItems,
+  normalizeEnchant,
   ITEM_IDS,
   ITEM_INFO,
   ITEM_TUNING,
@@ -121,6 +125,7 @@ interface SimPlayer {
   } | null;
   spin: { t: number } | null;
   swing: { t: number } | null;
+  slow: number;
 }
 
 /** Đạn bay (tên của Cung thủ). */
@@ -293,7 +298,7 @@ export class DuelRoom extends Room {
       this.broadcastLobby();
     });
 
-    this.onMessage('weapon', (client, msg: { data?: unknown; kind?: unknown }) => {
+    this.onMessage('weapon', (client, msg: { data?: unknown; kind?: unknown; effect?: unknown; enchant?: unknown }) => {
       const p = this.players.get(client.sessionId);
       if (!p || this.phase !== 'lobby') return;
       const raw = msg?.data;
@@ -302,6 +307,8 @@ export class DuelRoom extends Room {
         return;
       }
       const kind = normalizeKind(msg?.kind);
+      const effect = normalizeInkEffect(msg?.effect);
+      const enchant = normalizeEnchant(msg?.enchant);
       const rgba = unpackWeaponRgba(raw);
       const info = rgba ? analyzeWeaponPixels(rgba, kind) : null;
       if (!info || !info.stats || !info.valid) {
@@ -312,9 +319,11 @@ export class DuelRoom extends Room {
       p.weapon = {
         bytes: raw,
         kind,
-        stats: info.stats,
+        stats: applyEnchant(info.stats, enchant),
         color: info.color,
         lengthPx: info.lengthPx,
+        effect,
+        enchant,
       };
       p.ready = false;
       this.broadcastLobby();
@@ -423,6 +432,8 @@ export class DuelRoom extends Room {
               stats: p.weapon.stats,
               color: p.weapon.color,
               lengthPx: p.weapon.lengthPx,
+              effect: p.weapon.effect,
+              enchant: p.weapon.enchant,
             }
           : null,
       }));
@@ -527,6 +538,7 @@ export class DuelRoom extends Room {
         dash: null,
         spin: null,
         swing: null,
+        slow: 0,
       };
       p.ready = false;
     }
@@ -760,6 +772,7 @@ export class DuelRoom extends Room {
     to.hp = Math.max(0, to.hp - amount);
     to.kx += Math.cos(angle) * force;
     to.ky += Math.sin(angle) * force;
+    if (from.kind === 'mage') to.slow = KIND_PASSIVE.mageSlowDur;
     events.push({ k: 'hit', target: to.seat, amount, x: round(to.x, 10), y: round(to.y, 10) });
   }
 
@@ -819,6 +832,7 @@ export class DuelRoom extends Room {
       if (p.hidden > 0) p.hidden = Math.max(0, p.hidden - dt);
       if (p.expose > 0) p.expose = Math.max(0, p.expose - dt);
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+      if (p.slow > 0) p.slow = Math.max(0, p.slow - dt);
       for (const id of ITEM_IDS) {
         if (p.itemCds[id] > 0) p.itemCds[id] = Math.max(0, p.itemCds[id] - dt);
       }
@@ -851,6 +865,7 @@ export class DuelRoom extends Room {
       } else {
         const sp =
           moveSpeed(p.stats, p.kind) *
+          (p.slow > 0 ? KIND_PASSIVE.mageSlowFactor : 1) *
           (p.spin ? 0.6 : 1) *
           (p.hidden > 0 ? ITEM_TUNING.hideSpeedMul : 1);
         const mp = resolveCircle(

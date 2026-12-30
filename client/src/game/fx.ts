@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { sfx } from './sound';
-import type { WeaponKind } from '../../../shared/weapon';
+import type { InkEffect, WeaponKind } from '../../../shared/weapon';
 
 /** Hiệu ứng chiêu thức dùng chung cho sân offline và sân online 1v1. */
 
@@ -17,9 +17,137 @@ function textStyle(size: number, color: string, stroke = '#141022'): Phaser.Type
   };
 }
 
-/** Màu nhấn theo loại vũ khí: đinh ba xanh nước, cung vàng nắng. */
-function accentOf(kind: WeaponKind, color: number): number {
+/** Bảng màu hiệu ứng chiêu theo mực đặc biệt. */
+const INK_FX: Record<'glow' | 'fire' | 'ice' | 'electric', { main: number; alt: number; tints: number[] }> = {
+  glow: { main: 0xffe9a0, alt: 0xffffff, tints: [0xfff0a8, 0xffffff, 0xffd166] },
+  fire: { main: 0xff8c42, alt: 0xfff1a8, tints: [0xff8c42, 0xffc857, 0xfff1a8, 0xe63946] },
+  ice: { main: 0x9be7ff, alt: 0xffffff, tints: [0x9be7ff, 0xd7f6ff, 0x5cc8ff, 0xffffff] },
+  electric: { main: 0xfff36b, alt: 0xb388ff, tints: [0xfff36b, 0xb388ff, 0x9ae6ff, 0xffffff] },
+};
+const RAINBOW = [0xff4d6d, 0xff9f1c, 0xffe66d, 0x5fd06a, 0x4f9de0, 0x9b6be0];
+
+function inkStyle(effect: InkEffect, base: number): { main: number; alt: number; tints: number[] } {
+  if (effect === 'rainbow') return { main: base, alt: 0xffffff, tints: RAINBOW };
+  if (effect === 'none') return { main: base, alt: 0xffffff, tints: [base, 0xffffff] };
+  return INK_FX[effect];
+}
+
+/** Vệt/hạt đặc trưng của mực đặc biệt, vẽ thêm tại điểm chiêu. */
+function inkExtras(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  radius: number,
+  effect: InkEffect,
+  base: number,
+): void {
+  if (effect === 'none') return;
+  const p = inkStyle(effect, base);
+  const r = Math.max(18, radius);
+  if (effect === 'fire') {
+    // Đốm lửa bay lên
+    glowFlash(scene, x, y, 0xff8c42, Math.max(1.1, r / 26), 0.35, 260, 14);
+    sparks(scene, x, y, p.tints, 12, { speed: r * 2.2, life: 520, scale: 1.8, gravityY: -120 });
+  } else if (effect === 'ice') {
+    // Mảnh băng văng ra
+    const g = scene.add.graphics({ x, y }).setDepth(15);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const rr = r * (0.35 + (i % 3) * 0.12);
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr * 0.8;
+      g.fillStyle(i % 2 === 0 ? 0xd7f6ff : 0x9be7ff, 0.95);
+      g.fillTriangle(px, py - 4, px - 3, py + 3, px + 3, py + 3);
+    }
+    scene.tweens.add({
+      targets: g,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      alpha: 0,
+      duration: 420,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+    glowFlash(scene, x, y, 0x9be7ff, Math.max(1.1, r / 24), 0.35, 300, 13);
+    sparks(scene, x, y, p.tints, 8, { speed: r * 1.6, life: 420, scale: 1.4, gravityY: 140 });
+  } else if (effect === 'electric') {
+    // Tia chớp gấp khúc
+    const g = scene.add.graphics({ x, y }).setDepth(15);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.2;
+      let px = Math.cos(a) * r * 0.25;
+      let py = Math.sin(a) * r * 0.2;
+      g.lineStyle(i % 2 === 0 ? 2.5 : 1.5, i % 2 === 0 ? 0xfff36b : 0xb388ff, 0.9);
+      g.beginPath();
+      g.moveTo(px, py);
+      for (let s = 1; s <= 3; s++) {
+        const rr = r * (0.25 + s * 0.22);
+        const off = s % 2 ? 0.18 : -0.18;
+        px = Math.cos(a + off) * rr;
+        py = Math.sin(a + off) * rr * 0.8;
+        g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+    scene.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+    glowFlash(scene, x, y, 0xb388ff, Math.max(1.1, r / 26), 0.3, 220, 14);
+    sparks(scene, x, y, p.tints, 10, { speed: r * 2.4, life: 300, scale: 1.5 });
+  } else if (effect === 'glow') {
+    // Đốm sao lấp lánh
+    const g = scene.add.graphics({ x, y }).setDepth(15);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5;
+      const px = Math.cos(a) * r * 0.55;
+      const py = Math.sin(a) * r * 0.45;
+      g.lineStyle(1.5, i % 2 === 0 ? 0xffffff : 0xfff0a8, 0.95);
+      g.lineBetween(px - 4, py, px + 4, py);
+      g.lineBetween(px, py - 4, px, py + 4);
+    }
+    scene.tweens.add({
+      targets: g,
+      scaleX: 1.3,
+      scaleY: 1.3,
+      alpha: 0,
+      duration: 380,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+    glowFlash(scene, x, y, 0xfff0a8, Math.max(1.3, r / 22), 0.45, 320, 14);
+    sparks(scene, x, y, p.tints, 8, { speed: r * 1.8, life: 380, scale: 1.6 });
+  } else {
+    // Cầu vồng: vòng cung nhiều màu
+    const g = scene.add.graphics({ x, y }).setDepth(14);
+    RAINBOW.forEach((c, i) => {
+      g.lineStyle(2.5, c, 0.85);
+      g.beginPath();
+      g.arc(0, 0, r * (0.55 + i * 0.09), 0, Math.PI * 1.4, false);
+      g.strokePath();
+    });
+    scene.tweens.add({
+      targets: g,
+      angle: 90,
+      scaleX: 1.15,
+      scaleY: 1.15,
+      alpha: 0,
+      duration: 420,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+    sparks(scene, x, y, RAINBOW, 14, { speed: r * 2, life: 420, scale: 1.6 });
+  }
+}
+
+/** Màu nhấn theo mực đặc biệt hoặc theo loại vũ khí: đinh ba xanh nước, cung vàng nắng. */
+function accentOf(kind: WeaponKind, color: number, effect: InkEffect = 'none'): number {
+  if (effect !== 'none' && effect !== 'rainbow') return INK_FX[effect].main;
   if (kind === 'trident') return 0x5fd6ff;
+  if (kind === 'mage') return 0x9b6be0;
   if (kind === 'bow') return 0xffe28a;
   if (kind === 'axe') return 0xffb06a;
   if (kind === 'horse') return 0xffd76a;
@@ -31,6 +159,27 @@ function accentOf(kind: WeaponKind, color: number): number {
 
 function hasTex(scene: Phaser.Scene, key: string): boolean {
   return scene.textures.exists(key);
+}
+
+/** Quầng sáng mềm có viền, dùng làm lõi cầu lửa / sao rơi. */
+function orb(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  color: number,
+  radius: number,
+  core = 0xffffff,
+): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics({ x, y }).setDepth(15);
+  g.fillStyle(color, 0.22);
+  g.fillCircle(0, 0, radius * 1.8);
+  g.fillStyle(color, 0.55);
+  g.fillCircle(0, 0, radius * 1.25);
+  g.fillStyle(color, 0.95);
+  g.fillCircle(0, 0, radius);
+  g.fillStyle(core, 1);
+  g.fillCircle(0, 0, radius * 0.55);
+  return g;
 }
 
 /** Loé sáng tròn mềm rồi tan (dùng 'glow'). */
@@ -164,9 +313,10 @@ export function fxSlash(
   color: number,
   kind: WeaponKind,
   ult = false,
+  effect: InkEffect = 'none',
 ): void {
   sfx(ult ? 'ult' : 'slash');
-  const accent = accentOf(kind, color);
+  const accent = accentOf(kind, color, effect);
   const heavy = kind === 'axe' || kind === 'mace';
   const layers = ult ? 4 : heavy ? 2 : 1;
 
@@ -287,6 +437,7 @@ export function fxSlash(
     fxBurst(scene, tipX, tipY, accent, 12, 1.5);
     sparks(scene, tipX, tipY, [accent, 0xffffff], 14, { speed: 190, life: 420 });
   }
+  inkExtras(scene, x + Math.cos(angle) * reach * 0.6, y + Math.sin(angle) * reach * 0.6, reach * 0.55, effect, color);
 }
 
 /* ---------- Đòn đâm (Đâm giáo / Đâm ba mũi / Bách Xuyên Thích) ---------- */
@@ -301,9 +452,10 @@ export function fxThrust(
   color: number,
   kind: WeaponKind,
   ult = false,
+  effect: InkEffect = 'none',
 ): void {
   sfx(ult ? 'ult' : 'thrust');
-  const accent = accentOf(kind, color);
+  const accent = accentOf(kind, color, effect);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
   const g = scene.add.graphics({ x, y }).setDepth(14);
@@ -422,6 +574,7 @@ export function fxThrust(
   } else {
     coneSparks(scene, x + ca * reach * 0.8, y + sa * reach * 0.8, angle, 0.35, [accent, 0xffffff], 4, 70, 180);
   }
+  inkExtras(scene, x + ca * reach * 0.7, y + sa * reach * 0.7, reach * 0.45, effect, color);
 }
 
 /* ---------- Vòng xoáy (Xoáy kiếm / Xoay rìu / Xoáy nước) ---------- */
@@ -434,9 +587,10 @@ export function fxSpin(
   color: number,
   kind: WeaponKind,
   ult = false,
+  effect: InkEffect = 'none',
 ): void {
   sfx(ult ? 'ult' : 'spin');
-  const accent = accentOf(kind, color);
+  const accent = accentOf(kind, color, effect);
   glowFlash(scene, x, y, accent, Math.max(1.2, radius / 30), ult ? 0.4 : 0.25, 300, 13);
 
   const g = scene.add.graphics({ x, y }).setDepth(14);
@@ -459,6 +613,19 @@ export function fxSpin(
       const a = (i / 8) * Math.PI * 2;
       g.fillStyle(0xd9f6ff, 0.9);
       g.fillCircle(Math.cos(a) * radius, Math.sin(a) * radius, 2);
+    }
+  } else if (kind === 'mage') {
+    // Vòng băng: vòng băng giá kèm tia sáu cánh và đốm tuyết
+    g.lineStyle(5, 0x9be7ff, 0.75);
+    g.strokeCircle(0, 0, radius);
+    g.lineStyle(2, 0xffffff, 0.65);
+    g.strokeCircle(0, 0, radius * 0.78);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      g.lineStyle(2.5, 0xd7f6ff, 0.9);
+      g.lineBetween(ca * radius * 0.72, sa * radius * 0.72, ca * radius * 1.08, sa * radius * 1.08);
+      g.lineBetween(ca * radius - sa * 5, sa * radius + ca * 5, ca * radius + sa * 5, sa * radius - ca * 5);
     }
   } else if (kind === 'axe' || kind === 'mace') {
     g.lineStyle(kind === 'mace' ? 6 : 5, accent, 0.55);
@@ -505,7 +672,9 @@ export function fxSpin(
     glowFlash(scene, x, y, 0xffffff, 1.4, 0.55, 260, 15);
     fxBurst(scene, x, y, accent, 12, 1.3);
   }
+  if (kind === 'mage' || effect === 'ice') sfx('frost');
   sparks(scene, x, y, [accent, 0xffffff], ult ? 14 : 7, { speed: radius * 2.2, life: 340, gravityY: 40 });
+  inkExtras(scene, x, y, radius * 0.8, effect, color);
 
   g.setScale(0.5);
   scene.tweens.add({
@@ -529,11 +698,13 @@ export function fxSlam(
   radius: number,
   color: number,
   kind: WeaponKind,
+  effect: InkEffect = 'none',
 ): void {
   sfx('slam');
-  const accent = accentOf(kind, color);
+  const accent = accentOf(kind, color, effect);
   const water = kind === 'trident';
   const golden = kind === 'horse';
+  const meteor = kind === 'mage';
 
   // Loé sáng mặt đất
   glowFlash(scene, x, y, accent, Math.max(2, radius / 20), 0.55, 420, 13);
@@ -575,7 +746,22 @@ export function fxSlam(
 
   // Vết nứt / cột sóng
   const g = scene.add.graphics({ x, y }).setDepth(13);
-  if (water) {
+  if (meteor) {
+    // Thiên thạch rơi: vệt lửa từ trời xuống và hố nổ rực
+    for (let i = 0; i < 5; i++) {
+      const ox = (i - 2) * radius * 0.24;
+      const oy = -radius * (1.6 + (i % 2) * 0.45);
+      g.lineStyle(8 - i, 0xff8c42, 0.45);
+      g.lineBetween(ox + radius * 0.22, oy - radius * 0.7, ox, oy);
+      g.lineStyle(2.5, 0xfff1a8, 0.9);
+      g.lineBetween(ox + radius * 0.16, oy - radius * 0.55, ox, oy);
+      orb(scene, x + ox, y + oy, 0xff8c42, 7 - i, 0xfff1a8);
+    }
+    g.fillStyle(0xff8c42, 0.35);
+    g.fillEllipse(0, 0, radius * 1.1, radius * 0.72);
+    g.lineStyle(3, 0xfff1a8, 0.8);
+    g.strokeEllipse(0, 0, radius * 1.35, radius * 0.9);
+  } else if (water) {
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const r0 = radius * 0.35;
@@ -631,11 +817,34 @@ export function fxSlam(
   });
 
   // Hạt bụi / nước / tia lửa bắn lên
-  const dust = water ? [0x5fd6ff, 0xd9f6ff] : golden ? [0xfff3c4, 0xffd76a] : [0xffb06a, 0xffe28a];
+  const dust = meteor ? [0xff8c42, 0xfff1a8, 0xffffff]
+    : water ? [0x5fd6ff, 0xd9f6ff] : golden ? [0xfff3c4, 0xffd76a] : [0xffb06a, 0xffe28a];
   sparks(scene, x, y, dust, 20, { speed: 180, life: 480, scale: 2, gravityY: 180 });
   shockRing(scene, x, y, radius * 0.8, accent, 380, 3, 12);
 
   fxBurst(scene, x, y, accent, 16, 1.8);
+  inkExtras(scene, x, y, radius * 0.85, effect, color);
+}
+
+/** Lửa dính trên mục tiêu khi bị Pháp sư trúng đòn. */
+export function fxFireHit(scene: Phaser.Scene, x: number, y: number, color: number): void {
+  glowFlash(scene, x, y, 0xff8c42, 1.1, 0.5, 260, 16);
+  const flame = scene.add.graphics({ x, y }).setDepth(16);
+  flame.fillStyle(0xff8c42, 0.8);
+  flame.fillTriangle(0, -12, -6, 2, 6, 2);
+  flame.fillStyle(0xfff1a8, 0.95);
+  flame.fillTriangle(0, -7, -3, 2, 3, 2);
+  scene.tweens.add({
+    targets: flame,
+    y: y - 10,
+    alpha: 0,
+    scaleX: 1.3,
+    scaleY: 1.3,
+    duration: 300,
+    ease: 'Quad.easeOut',
+    onComplete: () => flame.destroy(),
+  });
+  sparks(scene, x, y, [0xff8c42, 0xfff1a8, color], 6, { speed: 90, life: 260, scale: 1.3, gravityY: -50 });
 }
 
 /* ---------- Mưa tên ---------- */
@@ -647,16 +856,20 @@ export function fxRain(
   radius: number,
   delay: number,
   color: number,
+  kind: WeaponKind = 'bow',
+  effect: InkEffect = 'none',
 ): void {
-  sfx('rain');
+  const stars = kind === 'mage';
+  const tint = stars ? 0x9be7ff : 0xffe28a;
+  sfx(stars ? 'meteor' : 'rain');
   // Vòng báo trước có vạch ngắm và quầng sáng (mảnh, mờ)
   const warn = scene.add.graphics({ x, y }).setDepth(12);
-  warn.lineStyle(1.5, 0xffe28a, 0.55);
+  warn.lineStyle(1.5, tint, 0.55);
   warn.strokeEllipse(0, 0, radius * 1.9, radius * 1.24);
-  warn.lineStyle(1, 0xffe28a, 0.22);
+  warn.lineStyle(1, tint, 0.22);
   warn.strokeEllipse(0, 0, radius * 1.24, radius * 0.82);
   // Bốn vạch chữ thập chỉ tâm
-  warn.lineStyle(1.2, 0xffe28a, 0.4);
+  warn.lineStyle(1.2, tint, 0.4);
   warn.lineBetween(-9, 0, 9, 0);
   warn.lineBetween(0, -6, 0, 6);
   warn.setAlpha(0.3);
@@ -669,13 +882,13 @@ export function fxRain(
     repeat: -1,
     duration: 160,
   });
-  glowFlash(scene, x, y, 0xffe28a, Math.max(1, radius / 30), 0.1, Math.max(180, delay * 1000), 11);
+  glowFlash(scene, x, y, tint, Math.max(1, radius / 30), 0.1, Math.max(180, delay * 1000), 11);
 
   scene.time.delayedCall(Math.max(0, delay * 1000), () => {
     scene.tweens.killTweensOf(warn);
     warn.destroy();
 
-    // Mũi tên rơi từ trên xuống (mỗi mũi trễ nhẹ)
+    // Mũi tên / ngôi sao rơi từ trên xuống (mỗi viên trễ nhẹ)
     const drops = 14;
     for (let i = 0; i < drops; i++) {
       const a = (i / drops) * Math.PI * 2 + (i % 3) * 0.3;
@@ -684,12 +897,32 @@ export function fxRain(
       const ay = Math.round(Math.sin(a) * rr * 0.7);
       const len = 16 + (i % 3) * 4;
       const arrow = scene.add.graphics({ x: x + ax, y: y + ay - 26 }).setDepth(15);
-      arrow.lineStyle(2.5, i % 3 === 0 ? 0xffffff : 0xffe28a, 0.95);
-      arrow.lineBetween(4, -len, 0, 0);
-      arrow.lineStyle(1, color, 0.9);
-      arrow.lineBetween(2, -len * 0.6, 0, 0);
-      arrow.fillStyle(0xffffff, 1);
-      arrow.fillTriangle(0, 3, -3, -4, 3, -4);
+      if (stars) {
+        // Ngôi sao năm cánh rực sáng kèm vệt đuôi
+        arrow.lineStyle(3, 0x9be7ff, 0.45);
+        arrow.lineBetween(1, -len - 8, 0, -2);
+        arrow.fillStyle(i % 3 === 0 ? 0xfff1a8 : 0x9be7ff, 0.95);
+        const r1 = 7 + (i % 3), r2 = r1 * 0.45;
+        arrow.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const sa = -Math.PI / 2 + (k * Math.PI) / 5;
+          const r = k % 2 === 0 ? r1 : r2;
+          const px = Math.cos(sa) * r, py = Math.sin(sa) * r;
+          if (k === 0) arrow.moveTo(px, py);
+          else arrow.lineTo(px, py);
+        }
+        arrow.closePath();
+        arrow.fillPath();
+        arrow.fillStyle(0xffffff, 1);
+        arrow.fillCircle(0, 0, 2.2);
+      } else {
+        arrow.lineStyle(2.5, i % 3 === 0 ? 0xffffff : 0xffe28a, 0.95);
+        arrow.lineBetween(4, -len, 0, 0);
+        arrow.lineStyle(1, color, 0.9);
+        arrow.lineBetween(2, -len * 0.6, 0, 0);
+        arrow.fillStyle(0xffffff, 1);
+        arrow.fillTriangle(0, 3, -3, -4, 3, -4);
+      }
       arrow.setAlpha(0);
       scene.tweens.add({
         targets: arrow,
@@ -711,7 +944,7 @@ export function fxRain(
     }
 
     const ring = scene.add.graphics({ x, y }).setDepth(14);
-    ring.lineStyle(3, 0xffe28a, 0.9);
+    ring.lineStyle(3, tint, 0.9);
     ring.strokeEllipse(0, 0, radius * 1.6, radius * 1.05);
     scene.tweens.add({
       targets: ring,
@@ -722,9 +955,10 @@ export function fxRain(
       ease: 'Quad.easeOut',
       onComplete: () => ring.destroy(),
     });
-    glowFlash(scene, x, y, 0xffe28a, Math.max(1.4, radius / 22), 0.55, 300, 14);
-    fxBurst(scene, x, y, 0xffe28a, 12, 1.2);
-    sparks(scene, x, y, [0xffe28a, color, 0xffffff], 16, { speed: 150, life: 380 });
+    glowFlash(scene, x, y, tint, Math.max(1.4, radius / 22), 0.55, 300, 14);
+    fxBurst(scene, x, y, tint, 12, 1.2);
+    sparks(scene, x, y, [tint, color, 0xffffff], 16, { speed: 150, life: 380 });
+    inkExtras(scene, x, y, radius * 0.8, effect, color);
   });
 }
 
@@ -751,24 +985,31 @@ export function spawnArrow(
   dist: number,
   color: number,
   ult: boolean,
+  kind: WeaponKind = 'bow',
+  effect: InkEffect = 'none',
 ): ArrowFx {
-  sfx(ult ? 'ult' : 'shot');
+  const fireball = kind === 'mage';
+  sfx(fireball && !ult ? 'fireball' : ult ? 'ult' : 'shot');
+  const ink = inkStyle(effect, color);
+  const main = effect === 'rainbow' ? color : ink.main;
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const len = ult ? 30 : 16;
-  const accent = ult ? 0xffe28a : 0xffffff;
+  const accent = ult || effect === 'none' ? 0xffe28a : ink.alt;
   const g = scene.add.graphics({ x: ax, y: ay }).setRotation(angle).setDepth(15);
+  const orbColor = fireball ? 0xff8c42 : main;
+  const orbFx = fireball || effect === 'fire' ? orb(scene, ax, ay, orbColor, ult ? 12 : 8, 0xfff1a8) : null;
   // Quầng sáng thân tên
-  g.lineStyle((ult ? 11 : 7), color, 0.22);
+  g.lineStyle((ult ? 11 : 7), main, 0.22);
   g.lineBetween(-len - 4, 0, 2, 0);
   // Đuôi lông
-  g.fillStyle(color, 0.95);
+  g.fillStyle(main, 0.95);
   g.fillTriangle(-len, 0, -len - 7, -4.5, -len - 1, 0);
   g.fillTriangle(-len, 0, -len - 7, 4.5, -len - 1, 0);
   // Thân tên phát sáng
-  g.lineStyle(ult ? 6 : 3, color, 0.45);
+  g.lineStyle(ult ? 6 : 3, main, 0.45);
   g.lineBetween(-len, 0, 0, 0);
-  g.lineStyle(ult ? 3 : 1.8, accent, 1);
+  g.lineStyle(ult ? 3 : 1.8, effect === 'rainbow' ? 0xffffff : accent, 1);
   g.lineBetween(-len + 1, 0, -1, 0);
   // Mũi tên
   g.fillStyle(0xffffff, 1);
@@ -784,7 +1025,7 @@ export function spawnArrow(
   if (hasTex(scene, 'glow')) {
     glow = scene.add
       .image(ax, ay, 'glow')
-      .setTint(color)
+      .setTint(effect === 'rainbow' ? color : main)
       .setScale(ult ? 0.9 : 0.55)
       .setAlpha(ult ? 0.6 : 0.4)
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -800,7 +1041,7 @@ export function spawnArrow(
         lifespan: ult ? 360 : 200,
         scale: { start: ult ? 2.6 : 1.3, end: 0 },
         alpha: { start: 0.9, end: 0 },
-        tint: ult ? [color, 0xffe28a, 0xffffff] : [color, 0xffffff],
+        tint: effect === 'rainbow' ? RAINBOW : ult ? [main, ink.alt, 0xffffff] : [main, 0xffffff],
         frequency: ult ? 14 : 26,
         quantity: 1,
         blendMode: Phaser.BlendModes.ADD,
@@ -808,6 +1049,7 @@ export function spawnArrow(
       .setDepth(14);
   }
 
+  inkExtras(scene, ax, ay, 16, effect, color);
   let passed = 0;
   let destroyed = false;
   const arrow: ArrowFx = {
@@ -822,11 +1064,16 @@ export function spawnArrow(
       passed += s;
       g.setPosition(Math.round(arrow.x), Math.round(arrow.y));
       glow?.setPosition(Math.round(arrow.x), Math.round(arrow.y));
+      orbFx?.setPosition(Math.round(arrow.x), Math.round(arrow.y));
       if (passed >= dist) {
         arrow.dead = true;
         emitter?.stop();
         g.destroy();
         glow?.destroy();
+        if (orbFx) {
+          fxBurst(scene, arrow.x, arrow.y, 0xff8c42, 8, 1);
+          orbFx.destroy();
+        }
         scene.time.delayedCall(ult ? 380 : 230, () => {
           if (!destroyed) {
             destroyed = true;
@@ -840,6 +1087,7 @@ export function spawnArrow(
       destroyed = true;
       emitter?.destroy();
       glow?.destroy();
+      orbFx?.destroy();
       g.destroy();
     },
   };
@@ -881,40 +1129,23 @@ export function fxBurst(
   });
 }
 
-/** Số sát thương bay lên. */
-export function fxDamageText(scene: Phaser.Scene, amount: number, x: number, y: number): void {
-  const t = scene.add
-    .text(Math.round(x), Math.round(y), `-${amount}`, textStyle(11, '#ffe28a', '#1b1428'))
-    .setOrigin(0.5)
-    .setDepth(16)
-    .setScale(1.35);
-  scene.tweens.add({
-    targets: t,
-    scaleX: 1,
-    scaleY: 1,
-    duration: 110,
-    ease: 'Back.easeOut',
-  });
-  scene.tweens.add({
-    targets: t,
-    y: y - 18,
-    alpha: 0,
-    duration: 600,
-    delay: 90,
-    ease: 'Quad.easeOut',
-    onComplete: () => t.destroy(),
-  });
-}
-
 /** Hiệu ứng khi trúng đòn tại chỗ. */
-export function fxHitSpark(scene: Phaser.Scene, x: number, y: number, color: number): void {
+export function fxHitSpark(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  color: number,
+  effect: InkEffect = 'none',
+): void {
   sfx('hit');
+  const ink = inkStyle(effect, color);
+  const main = effect === 'none' || effect === 'rainbow' ? color : ink.main;
   // Vệt chéo hình chữ X
   const g = scene.add.graphics({ x, y }).setDepth(16);
   g.lineStyle(3, 0xffffff, 0.95);
   g.lineBetween(-7, -7, 7, 7);
   g.lineBetween(7, -7, -7, 7);
-  g.lineStyle(1.5, color, 0.9);
+  g.lineStyle(1.5, main, 0.9);
   g.strokeCircle(0, 0, 9);
   scene.tweens.add({
     targets: g,
@@ -926,8 +1157,8 @@ export function fxHitSpark(scene: Phaser.Scene, x: number, y: number, color: num
     ease: 'Quad.easeOut',
     onComplete: () => g.destroy(),
   });
-  glowFlash(scene, x, y, color, 0.9, 0.55, 180, 15);
-  sparks(scene, x, y, [0xffffff, color, 0xffe28a], 7, { speed: 130, life: 280, scale: 1.4 });
+  glowFlash(scene, x, y, main, 0.9, 0.55, 180, 15);
+  sparks(scene, x, y, effect === 'none' ? [0xffffff, main, 0xffe28a] : ink.tints, 7, { speed: 130, life: 280, scale: 1.4 });
 }
 
 /* ---------- Hiệu ứng đạo cụ ---------- */

@@ -4,22 +4,33 @@ import './game/adventure';
 import {
   BASE_STATS,
   CANVAS_SIZE,
+  INK_EFFECT_INFO,
   KIND_INFO,
   WEAPON_KINDS,
   moveSpeed,
+  normalizeInkEffect,
   normalizeKind,
+  skillEffectOf,
   skillKit,
+  type InkEffect,
   type SkillDef,
   type WeaponKind,
 } from '../../shared/weapon';
 import {
+  ENCHANT_COST,
+  ENCHANT_INFO,
+  applyEnchant,
   carryItems,
+  enchantLabel,
+  enchantShort,
   ITEM_IDS,
   ITEM_INFO,
   MAX_ITEM_STACK,
   levelFromXp,
+  normalizeEnchant,
   normalizeItemCounts,
   rewardFor,
+  rollEnchant,
   type MatchOutcome,
 } from '../../shared/items';
 import {
@@ -57,6 +68,7 @@ import { DrawEditor, type DrawState } from './ui/drawEditor';
 import { sfx } from './game/sound';
 
 const STORAGE_KEY = 'sd4n_weapon_v1';
+const EFFECT_KEY = 'sd4n_effect_v1';
 const NAME_KEY = 'sd4n_name_v1';
 const KIND_KEY = 'sd4n_kind_v1';
 const MAP_KEY = 'sd4n_map_v1';
@@ -166,6 +178,43 @@ function renderShop(): void {
     card.append(ic, h, owned, keyTag, desc, buy);
     grid.appendChild(card);
   }
+
+  // Rèn phù phép ngẫu nhiên cho vũ khí
+  const ecard = document.createElement('div');
+  ecard.className = 'item-card enchant';
+  const eic = document.createElement('div');
+  eic.className = 'ic';
+  eic.textContent = '✨';
+  const eh = document.createElement('h3');
+  eh.textContent = 'Rèn phù phép';
+  const ecur = document.createElement('div');
+  ecur.className = 'owned';
+  ecur.textContent = `Đang gắn: ${enchantLabel(profile.enchant)}`;
+  const etag = document.createElement('div');
+  etag.className = 'key-tag';
+  etag.textContent = 'Tốn xu, ra ngẫu nhiên 1 dòng phù phép (+3..10%), dùng cả offline và online.';
+  const edesc = document.createElement('div');
+  edesc.className = 'desc';
+  edesc.textContent =
+    '60% Thường (+3–4%), 30% Hiếm (+5–7%), 10% Cực phẩm (+8–10%). Rèn lại sẽ thay dòng cũ. ' +
+    'Chỉ số phù hợp với mọi loại vũ khí, máy chủ tự cộng lại khi đấu online.';
+  const ebtn = document.createElement('button');
+  ebtn.className = 'btn primary';
+  ebtn.textContent = `Rèn · ${ENCHANT_COST} xu`;
+  ebtn.disabled = profile.coins < ENCHANT_COST;
+  ebtn.addEventListener('click', () => {
+    if (profile.coins < ENCHANT_COST) return;
+    const rolled = rollEnchant();
+    profile.coins -= ENCHANT_COST;
+    profile.enchant = rolled;
+    saveProfile(profile);
+    showToast(`Rèn xong: ${ENCHANT_INFO[rolled.stat].icon} ${enchantLabel(rolled)}`);
+    renderShop();
+    refreshProfileBar();
+    onState(editor.state());
+  });
+  ecard.append(eic, eh, ecur, etag, edesc, ebtn);
+  grid.appendChild(ecard);
 }
 
 /* ---------- Khung vẽ vũ khí ---------- */
@@ -230,6 +279,9 @@ function onState(s: DrawState): void {
   warnEl.textContent = s.valid
     ? `Cấp ${profileLevel(profile)}: +${Math.round((levelFromXp(profile.xp).level - 1) * 2)}% máu, +${levelFromXp(profile.xp).level - 1}% sát thương. Đạo cụ không tốn khi tập offline.`
     : 'Vẽ vũ khí dài hơn và tô thêm để vào đấu.';
+  $('draw-enchant').textContent = profile.enchant
+    ? `Phù phép: ${enchantLabel(profile.enchant)}`
+    : 'Phù phép: chưa có — rèn ở Cửa hàng.';
   fightBtn.disabled = !s.valid;
 }
 
@@ -237,16 +289,122 @@ editor.onChange = onState;
 
 /* ---------- Công cụ vẽ ---------- */
 
+/** Bảng màu 96 ô, xếp theo hàng: xám, gỗ-da, kim loại-vàng, đỏ-cam, hồng, vàng-chanh, lục, lam ngọc, lam, tím, hồng tím-neon, đất-rêu. */
+const PALETTE_COLORS = [
+  '#0d0a1c', '#1b1630', '#2c2640', '#4b4366', '#6f658f', '#9a91b8', '#cfd8ea', '#f4f7ff',
+  '#3b2415', '#5c3a21', '#6b4529', '#8f5e34', '#b88245', '#d9a066', '#f0c9a0', '#ffe3c4',
+  '#3a3f55', '#5d6488', '#7d879e', '#9aa6c4', '#b8c2da', '#e8b45a', '#f0c45c', '#fff0a8',
+  '#5a1620', '#8c1d40', '#a83232', '#d63c3c', '#e2574c', '#f08a3c', '#ff6b35', '#ffb36b',
+  '#7a2048', '#b02a5b', '#e83e6d', '#ff4d6d', '#ff8fab', '#ffb3c6', '#ffc9d8', '#ffd9e6',
+  '#6b5a10', '#a8871c', '#d4a017', '#ffd166', '#ffe45e', '#fff3a0', '#d4f28a', '#9be870',
+  '#123a24', '#1f5c33', '#2f8f4f', '#3fae5a', '#5fd06a', '#4de08a', '#8fffb0', '#c8ffd8',
+  '#0f3a40', '#1f6f75', '#1f8a8a', '#2aa8a0', '#3ec6b3', '#3ad6e0', '#9ff0e4', '#c9fbff',
+  '#12224a', '#1b3f7a', '#2f6fb0', '#4f9de0', '#6fb8ff', '#8fc4f0', '#cbe9ff', '#e6f4ff',
+  '#24164a', '#3b2a8c', '#5a4fcf', '#7b6cf6', '#9b6be0', '#b388ff', '#c9a7ff', '#e0c3ff',
+  '#5a1060', '#9c2bb0', '#d43cc4', '#f06fd0', '#ff9de2', '#ff5ad9', '#bfffa0', '#7df9ff',
+  '#2a2a1a', '#4a5d23', '#6b8e23', '#8fbf4a', '#c2b280', '#a07050', '#c98a6b', '#f2d0b3',
+];
+
 const palette = $('palette');
-palette.querySelectorAll<HTMLButtonElement>('.swatch').forEach((btn) => {
+const recentHost = $('recent-colors');
+const hexInput = $('hex-input') as HTMLInputElement;
+const eraserBtn = $('btn-eraser');
+
+function setActiveSwatch(css: string): void {
+  palette.querySelectorAll<HTMLButtonElement>('.swatch').forEach((b) => {
+    b.classList.toggle('active', b.dataset.color === css.toLowerCase());
+  });
+  hexInput.value = css.toLowerCase();
+  editor.color = css.toLowerCase();
+  editor.eraser = false;
+  eraserBtn.classList.remove('active');
+}
+
+PALETTE_COLORS.forEach((css, i) => {
+  const btn = document.createElement('button');
+  btn.className = `swatch${css === '#cfd8ea' ? ' active' : ''}`;
+  btn.dataset.color = css;
+  btn.style.setProperty('--c', css);
+  btn.title = css;
+  btn.addEventListener('click', () => setActiveSwatch(css));
+  palette.appendChild(btn);
+});
+$('swatch-count').textContent = String(PALETTE_COLORS.length);
+
+editor.onColorChange = (css) => {
+  hexInput.value = css;
+  setActiveSwatch(css);
+};
+
+editor.onRecentChange = (colors) => {
+  recentHost.innerHTML = '';
+  for (const css of colors) {
+    const btn = document.createElement('button');
+    btn.className = 'swatch small';
+    btn.style.setProperty('--c', css);
+    btn.title = css;
+    btn.addEventListener('click', () => setActiveSwatch(css));
+    recentHost.appendChild(btn);
+  }
+};
+
+hexInput.addEventListener('change', () => {
+  const v = hexInput.value.trim();
+  const css = v.startsWith('#') ? v : `#${v}`;
+  if (/^#[0-9a-fA-F]{6}$/.test(css)) setActiveSwatch(css);
+  else hexInput.value = editor.color;
+});
+
+const wheel = $('color-wheel') as HTMLCanvasElement;
+const wctx = wheel.getContext('2d')!;
+const wr = 58;
+for (let y = 0; y < 128; y++) {
+  for (let x = 0; x < 128; x++) {
+    const dx = x - 64, dy = y - 64;
+    const d = Math.hypot(dx, dy);
+    if (d > wr) continue;
+    const h = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+    const l = 0.25 + (1 - Math.min(1, d / wr)) * 0.68;
+    const c = (1 - Math.abs(2 * l - 1)) * 0.9;
+    const xx = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) [r, g, b] = [c, xx, 0];
+    else if (h < 120) [r, g, b] = [xx, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, xx];
+    else if (h < 240) [r, g, b] = [0, xx, c];
+    else if (h < 300) [r, g, b] = [xx, 0, c];
+    else [r, g, b] = [c, 0, xx];
+    wctx.fillStyle = `rgb(${Math.round((r + m) * 255)},${Math.round((g + m) * 255)},${Math.round((b + m) * 255)})`;
+    wctx.fillRect(x, y, 1, 1);
+  }
+}
+
+let wheelPicking = false;
+function pickWheel(e: PointerEvent): void {
+  const rect = wheel.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * 128 - 64;
+  const y = ((e.clientY - rect.top) / rect.height) * 128 - 64;
+  if (Math.hypot(x, y) > wr) return;
+  const d = wctx.getImageData(Math.round(x + 64), Math.round(y + 64), 1, 1).data;
+  setActiveSwatch(`#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`);
+}
+wheel.addEventListener('pointerdown', (e) => { wheelPicking = true; wheel.setPointerCapture(e.pointerId); pickWheel(e); });
+wheel.addEventListener('pointermove', (e) => { if (wheelPicking) pickWheel(e); });
+wheel.addEventListener('pointerup', () => { wheelPicking = false; });
+
+document.querySelectorAll<HTMLButtonElement>('.chip[data-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    palette.querySelectorAll('.swatch').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.chip[data-mode]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    editor.color = btn.dataset.color ?? '#cfd8ea';
-    editor.eraser = false;
-    eraserBtn.classList.remove('active');
+    editor.mode = btn.dataset.mode as typeof editor.mode;
   });
 });
+editor.onModeChange = (mode) => {
+  document.querySelectorAll<HTMLButtonElement>('.chip[data-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+};
 
 document.querySelectorAll<HTMLButtonElement>('.chip[data-size]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -256,24 +414,55 @@ document.querySelectorAll<HTMLButtonElement>('.chip[data-size]').forEach((btn) =
   });
 });
 
-const eraserBtn = $('btn-eraser');
+function setInkEffect(effect: InkEffect): void {
+  editor.effect = normalizeInkEffect(effect);
+  document.querySelectorAll<HTMLButtonElement>('.chip[data-effect]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.effect === editor.effect);
+  });
+  editor.emit();
+}
+
+document.querySelectorAll<HTMLButtonElement>('.chip[data-effect]').forEach((btn) => {
+  btn.addEventListener('click', () => setInkEffect(normalizeInkEffect(btn.dataset.effect)));
+});
+
 eraserBtn.addEventListener('click', () => {
   editor.eraser = !editor.eraser;
   eraserBtn.classList.toggle('active', editor.eraser);
 });
 
+$('btn-mirror').addEventListener('click', (e) => {
+  editor.mirror = !editor.mirror;
+  (e.currentTarget as HTMLElement).classList.toggle('active', editor.mirror);
+});
 $('btn-undo').addEventListener('click', () => editor.undo());
+$('btn-redo').addEventListener('click', () => editor.redo());
 $('btn-clear').addEventListener('click', () => editor.clearAll());
 $('btn-sample').addEventListener('click', () => editor.loadSample());
+const zoomLabel = $('zoom-label');
+const setZoom = (z: number): void => {
+  editor.setZoom(z);
+  zoomLabel.textContent = `${Math.round(editor.getZoom() * 100)}%`;
+};
+$('btn-zoom-in').addEventListener('click', () => setZoom(editor.getZoom() + 0.5));
+$('btn-zoom-out').addEventListener('click', () => setZoom(editor.getZoom() - 0.5));
 
-function skillDesc(def: SkillDef): string {
-  if (def.ult) return 'Chiêu cuối: hồi 22 giây, hiệu ứng lớn, sát thương mạnh.';
+function skillDesc(def: SkillDef, kind?: WeaponKind): string {
+  if (def.ult && !(kind === 'mage' && def.id === 'rain')) {
+    return 'Chiêu cuối: hồi 22 giây, hiệu ứng lớn, sát thương mạnh.';
+  }
   if (def.id === 'swing') return 'Quét hình quạt trước mặt.';
   if (def.id === 'thrust') return 'Đâm thẳng tầm xa, vùng hẹp.';
+  if (kind === 'mage' && def.id === 'dash') return 'Dịch chuyển tức thì về phía đang nhắm.';
+  if (kind === 'mage' && def.id === 'spin') return 'Vòng băng giá quanh người, làm chậm đối thủ.';
   if (def.id === 'dash') return def.backward ? 'Lộn lùi về sau để né đòn.' : 'Lao tới, gây sát thương dọc đường.';
   if (def.id === 'spin') return 'Xoáy vòng quanh người.';
   if (def.id === 'slam') return 'Đập đất, sát thương và đẩy lùi quanh người.';
-  if (def.id === 'shot') return def.pierce ? 'Bắn tên khổng lồ xuyên qua đối thủ.' : 'Bắn tên bay thẳng tới đối thủ.';
+  if (def.id === 'shot') {
+    if (kind === 'mage') return 'Cầu lửa bay xa và xuyên qua đối thủ.';
+    return def.pierce ? 'Bắn tên khổng lồ xuyên qua đối thủ.' : 'Bắn tên bay thẳng tới đối thủ.';
+  }
+  if (def.id === 'rain' && kind === 'mage') return 'Gọi sao rơi xuống chỗ đối thủ.';
   return 'Mưa tên rơi xuống chỗ đối thủ.';
 }
 
@@ -286,7 +475,7 @@ function renderDrawKit(kind: WeaponKind): void {
     const k = document.createElement('b');
     k.textContent = def.key1;
     const s = document.createElement('span');
-    s.textContent = `${def.name} — ${skillDesc(def)}`;
+    s.textContent = `${def.name} — ${skillDesc(def, kind)}`;
     row.append(k, s);
     host.appendChild(row);
   }
@@ -296,6 +485,8 @@ function enterDraw(mode: DrawMode, kind?: WeaponKind): void {
   drawMode = mode;
   const k = kind ?? selectedKind;
   if (mode === 'offline' && k !== selectedKind) setSelectedKind(k);
+  editor.setZoom(1);
+  zoomLabel.textContent = '100%';
   editor.setKind(k);
   const info = KIND_INFO[k];
   drawTitle.textContent = mode === 'online' ? `Vẽ ${info.role.toLowerCase()} — gửi vào phòng` : `Vẽ ${info.role.toLowerCase()} — ${info.name}`;
@@ -308,6 +499,7 @@ function enterDraw(mode: DrawMode, kind?: WeaponKind): void {
 function saveWeaponLocally(): void {
   try {
     localStorage.setItem(STORAGE_KEY, editor.toDataURL());
+    localStorage.setItem(EFFECT_KEY, editor.effect);
   } catch {
     /* trình duyệt chặn lưu trữ thì bỏ qua */
   }
@@ -384,7 +576,8 @@ function startArena(weapon: WeaponPayload): void {
   const hooks: ArenaHooks = { onResult: showResult };
   const game = newGame();
   arenaGame = game;
-  game.scene.add('arena', ArenaScene, true, { weapon, hooks, level: profileLevel(profile), mapId: selectedMap });
+  const boosted: WeaponPayload = { ...weapon, stats: applyEnchant(weapon.stats, profile.enchant) };
+  game.scene.add('arena', ArenaScene, true, { weapon: boosted, hooks, level: profileLevel(profile), mapId: selectedMap });
 }
 
 function startPvp(start: StartMsg, snap: SnapMsg | null): void {
@@ -661,7 +854,12 @@ function renderRoom(): void {
         const stt = document.createElement('p');
         stt.className = 'slot-stats';
         const s = p.weapon.stats;
-        stt.textContent = `Tầm ${Math.round(s.range)} · Hồi ${s.cooldown.toFixed(2)}s · ST ${Math.round(s.damage)} · Đẩy ${Math.round(s.knockback)} · Chạy ${Math.round(moveSpeed(s, p.weapon.kind))}`;
+        const fxName = INK_EFFECT_INFO[skillEffectOf(p.weapon)].name;
+        const ech = enchantShort(p.weapon.enchant);
+        stt.textContent =
+          `Tầm ${Math.round(s.range)} · Hồi ${s.cooldown.toFixed(2)}s · ST ${Math.round(s.damage)} · Đẩy ${Math.round(s.knockback)} · Chạy ${Math.round(moveSpeed(s, p.weapon.kind))}` +
+          (fxName !== 'Thường' ? ` · ${fxName}` : '') +
+          (ech ? ` · ${ech}` : '');
         slot.appendChild(body);
         slot.appendChild(stt);
       } else {
@@ -886,7 +1084,7 @@ $('btn-fight').addEventListener('click', () => {
       showToast('Vũ khí quá nhiều chi tiết lộn xộn, hãy vẽ gọn hơn.');
       return;
     }
-    session.sendWeapon(packed, weapon.kind);
+    session.sendWeapon(packed, weapon.kind, normalizeInkEffect(weapon.effect), normalizeEnchant(profile.enchant));
     show('room');
     renderRoom();
     return;
@@ -999,7 +1197,7 @@ function renderKindPicker(): void {
   for (const def of skillKit(selectedKind)) {
     const cell = document.createElement('div');
     cell.className = 'kd-skill' + (def.ult ? ' ult' : '');
-    cell.innerHTML = `<span class="k">${def.key1} · ${def.ult ? 'Chiêu cuối' : 'Chiêu'}</span><span class="n">${def.name}</span><span class="d">${skillDesc(def)}</span>`;
+    cell.innerHTML = `<span class="k">${def.key1} · ${def.ult ? 'Chiêu cuối' : 'Chiêu'}</span><span class="n">${def.name}</span><span class="d">${skillDesc(def, selectedKind)}</span>`;
     skills.appendChild(cell);
   }
   detail.appendChild(skills);
@@ -1014,6 +1212,7 @@ refreshProfileBar();
 
 onState(editor.state());
 try {
+  setInkEffect(normalizeInkEffect(localStorage.getItem(EFFECT_KEY)));
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     void editor.loadDataURL(saved).then((ok) => {

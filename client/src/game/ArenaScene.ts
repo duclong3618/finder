@@ -4,13 +4,16 @@ import {
   CANVAS_SIZE,
   GRIP,
   KIND_INFO,
+  KIND_PASSIVE,
   aimRange,
   clamp,
   modifyDamage,
   modifyKnockback,
   moveSpeed,
+  skillEffectOf,
   skillKit,
   skillReach,
+  type InkEffect,
   type SkillDef,
   type WeaponKind,
   type WeaponStats,
@@ -45,8 +48,8 @@ import {
 } from './pixelArt';
 import {
   fxBurst,
-  fxDamageText,
   fxDodge,
+  fxFireHit,
   fxHide,
   fxHitSpark,
   fxPotion,
@@ -69,6 +72,8 @@ import {
   skillFontSize,
   skillLabel,
 } from './touch';
+import { HitFeel } from './hitFeel';
+import { UltShow } from './ultShow';
 
 export interface WeaponPayload {
   canvas: HTMLCanvasElement;
@@ -76,6 +81,8 @@ export interface WeaponPayload {
   stats: WeaponStats;
   color: number;
   lengthPx: number;
+  /** Mực đặc biệt của vũ khí (đổi hiệu ứng chiêu). */
+  effect?: InkEffect;
 }
 
 export interface ArenaResult {
@@ -123,6 +130,7 @@ interface LiveArrow {
   fx: ArrowFx;
   dmg: number;
   kb: number;
+  ult?: boolean;
   halfWidth: number;
   pierce: boolean;
   dx: number;
@@ -135,6 +143,7 @@ interface PendingRain {
   radius: number;
   dmg: number;
   kb: number;
+  ult?: boolean;
   at: number;
 }
 
@@ -171,6 +180,7 @@ export class ArenaScene extends Phaser.Scene {
   private itemCds: Record<ItemId, number> = { dodge: 0, hide: 0, potion: 0 };
   private invuln = 0;
   private hidden = 0;
+  private slow = 0;
   private keyItems: Phaser.Input.Keyboard.Key[] = [];
   private itemCdTexts: Phaser.GameObjects.Text[] = [];
 
@@ -198,7 +208,7 @@ export class ArenaScene extends Phaser.Scene {
   private swing: { t: number; dur: number; from: number; to: number; base: number } | null = null;
   private lunge = { t: 0, dur: 0.12 };
   private spin = { t: 0, base: 0 };
-  private dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true };
+  private dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true, ult: false };
   private arrows: LiveArrow[] = [];
   private rains: PendingRain[] = [];
 
@@ -228,6 +238,10 @@ export class ArenaScene extends Phaser.Scene {
   private joyG!: Phaser.GameObjects.Graphics;
   private cdTexts: Phaser.GameObjects.Text[] = [];
   private timerText!: Phaser.GameObjects.Text;
+  private hitFeel!: HitFeel;
+  private ultShow!: UltShow;
+  private koSlow = 0;
+  private winnerZoom = 0;
 
   constructor() {
     super('arena');
@@ -346,15 +360,22 @@ export class ArenaScene extends Phaser.Scene {
     this.swing = null;
     this.lunge = { t: 0, dur: 0.12 };
     this.spin = { t: 0, base: 0 };
-    this.dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true };
+    this.dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true, ult: false };
     this.arrows = [];
     this.rains = [];
+    this.hitFeel = new HitFeel(this);
+    this.ultShow = new UltShow(this);
+    this.hitFeel?.reset();
+    this.ultShow.reset();
+    this.koSlow = 0;
+    this.winnerZoom = 0;
     this.walkT = 0;
     this.walkFrame = 0;
     this.moving = false;
     this.itemCds = { dodge: 0, hide: 0, potion: 0 };
     this.invuln = 0;
     this.hidden = 0;
+    this.slow = 0;
   }
 
   private wobbleFlame(x: number, y: number, i: number): void {
@@ -569,7 +590,13 @@ export class ArenaScene extends Phaser.Scene {
   /* ---------- Vòng lặp chính ---------- */
 
   update(_time: number, delta: number): void {
-    const dt = Math.min(delta / 1000, 0.05);
+    const rawDt = Math.min(delta / 1000, 0.05);
+    const dt = this.hitFeel.tick(this.koSlow > 0 ? rawDt * 0.28 : rawDt);
+    if (this.koSlow > 0) this.koSlow = Math.max(0, this.koSlow - rawDt);
+    if (this.winnerZoom > 0) {
+      this.winnerZoom = Math.max(0, this.winnerZoom - rawDt);
+      if (this.winnerZoom === 0) this.tweens.add({ targets: this.cameras.main, zoom: 1, duration: 260, ease: 'Sine.easeOut' });
+    }
     this.readMovement();
     this.updateAim();
 
@@ -583,6 +610,7 @@ export class ArenaScene extends Phaser.Scene {
       }
       if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
       if (this.hidden > 0) this.hidden = Math.max(0, this.hidden - dt);
+      if (this.slow > 0) this.slow = Math.max(0, this.slow - dt);
       this.readSkillKeys();
       this.readItemKeys();
       this.updatePlayer(dt);
@@ -675,6 +703,7 @@ export class ArenaScene extends Phaser.Scene {
       this.dash = {
         t: dur,
         dur,
+        ult: false,
         dirX: Math.cos(ang),
         dirY: Math.sin(ang),
         speed: ITEM_TUNING.dodgeDist / dur,
@@ -721,10 +750,22 @@ export class ArenaScene extends Phaser.Scene {
     this.flashBtn(b.x, b.y, b.r, def.ult ? 0xff8ad8 : 0xf0c45c);
     haptic(10);
     const kind = this.weapon.kind;
+    const fxEff = skillEffectOf(this.weapon);
     const ult = def.ult === true;
     this.cds[i] = def.cd(s);
     this.hidden = 0;
     const angle = this.aimAngle;
+    if (ult) {
+      this.ultShow.play({
+        canvas: this.weapon.canvas,
+        color: this.weapon.color,
+        name: def.name,
+        x: this.player.x,
+        y: this.player.y,
+        aim: angle,
+        scale: this.weaponScale,
+      });
+    }
     const c = Math.cos(angle);
     const sn = Math.sin(angle);
 
@@ -733,17 +774,18 @@ export class ArenaScene extends Phaser.Scene {
       const dur = ult ? 0.26 : def.id === 'thrust' ? 0.12 : 0.15;
       if (def.id === 'swing') {
         this.startSwing(ult ? -1.6 : kind === 'spear' ? -1.7 : -1.3, ult ? 1.6 : kind === 'spear' ? 1.7 : 1.3, dur);
-        fxSlash(this, this.player.x, this.player.y, angle, reach + 2, ult ? 1.5 : 1.1, this.weapon.color, kind, ult);
+        fxSlash(this, this.player.x, this.player.y, angle, reach + 2, ult ? 1.5 : 1.1, this.weapon.color, kind, ult, fxEff);
       } else {
         this.startSwing(-0.2, 0.2, dur);
         this.lunge = { t: dur, dur };
-        fxThrust(this, this.player.x, this.player.y, angle, reach, def.halfWidth, this.weapon.color, kind, ult);
+        fxThrust(this, this.player.x, this.player.y, angle, reach, def.halfWidth, this.weapon.color, kind, ult, fxEff);
       }
       if (this.hitCone(angle, reach, def.halfWidth)) {
         this.hitDummy(
           this.scaledDamage(s.damage * def.damageMul),
           angle,
           modifyKnockback(kind, s.knockback * def.knockbackMul),
+          ult,
         );
       }
       if (ult) this.cameras.main.shake(150, 0.01);
@@ -755,6 +797,7 @@ export class ArenaScene extends Phaser.Scene {
       this.dash = {
         t: 0.14,
         dur: 0.14,
+        ult,
         dirX: c * sign,
         dirY: sn * sign,
         speed,
@@ -766,7 +809,7 @@ export class ArenaScene extends Phaser.Scene {
       if (!noHit) {
         const dur = ult ? 0.22 : 0.16;
         this.startSwing(-1.2, 1.2, dur);
-        fxSlash(this, this.player.x, this.player.y, angle, Math.max(18, s.range), ult ? 1.3 : 0.8, this.weapon.color, kind, ult);
+        fxSlash(this, this.player.x, this.player.y, angle, Math.max(18, s.range), ult ? 1.3 : 0.8, this.weapon.color, kind, ult, fxEff);
         if (ult) {
           fxBurst(this, this.player.x, this.player.y - 8, 0xffd76a, 12, 1.5);
           this.cameras.main.shake(150, 0.011);
@@ -780,10 +823,10 @@ export class ArenaScene extends Phaser.Scene {
       const dur = def.id === 'slam' ? 0.34 : 0.42;
       this.spin = { t: dur, base: angle };
       if (def.id === 'slam') {
-        fxSlam(this, this.player.x, this.player.y - 4, radius, this.weapon.color, kind);
+        fxSlam(this, this.player.x, this.player.y - 4, radius, this.weapon.color, kind, fxEff);
         this.cameras.main.shake(170, 0.012);
       } else {
-        fxSpin(this, this.player.x, this.player.y, radius, this.weapon.color, kind, ult);
+        fxSpin(this, this.player.x, this.player.y, radius, this.weapon.color, kind, ult, fxEff);
         if (ult) this.cameras.main.shake(130, 0.008);
       }
       const d = this.dummy;
@@ -797,6 +840,7 @@ export class ArenaScene extends Phaser.Scene {
             this.scaledDamage(s.damage * def.damageMul),
             ang,
             modifyKnockback(kind, s.knockback * def.knockbackMul),
+            ult,
           );
         }
       }
@@ -807,10 +851,12 @@ export class ArenaScene extends Phaser.Scene {
       this.startSwing(-0.15, 0.15, 0.12);
       const ox = this.player.x + c * 14;
       const oy = this.player.y - 6 + sn * 10;
-      const fx = spawnArrow(this, ox, oy, angle, speed, dist, this.weapon.color, ult);
+      const fx = spawnArrow(this, ox, oy, angle, speed, dist, this.weapon.color, ult, kind, fxEff);
+      if (kind === 'mage') this.slow = KIND_PASSIVE.mageSlowDur;
       this.arrows.push({
         fx,
         dmg: s.damage * def.damageMul,
+        ult,
         kb: s.knockback * def.knockbackMul,
         halfWidth: def.halfWidth,
         pierce: def.pierce === true,
@@ -825,12 +871,14 @@ export class ArenaScene extends Phaser.Scene {
       const tx = clamp(d.alive ? d.x : this.player.x + c * 90, BOUNDS.minX, BOUNDS.maxX);
       const ty = clamp(d.alive ? d.y : this.player.y + sn * 90, BOUNDS.minY, BOUNDS.maxY);
       this.startSwing(-0.4, 0.4, 0.2);
-      fxRain(this, tx, ty, radius, delay, this.weapon.color);
+      fxRain(this, tx, ty, radius, delay, this.weapon.color, kind, fxEff);
+      if (kind === 'mage') this.slow = KIND_PASSIVE.mageSlowDur;
       this.rains.push({
         x: tx,
         y: ty,
         radius,
         dmg: s.damage * def.damageMul,
+        ult,
         kb: s.knockback * def.knockbackMul,
         at: this.elapsed + delay,
       });
@@ -873,7 +921,7 @@ export class ArenaScene extends Phaser.Scene {
       this.dash.t -= dt;
       const ox = this.player.x;
       const oy = this.player.y;
-      const step = this.dash.speed * dt;
+      const step = this.dash.speed * (this.slow > 0 ? KIND_PASSIVE.mageSlowFactor : 1) * dt;
       const dp = resolveCircle(
         clamp(ox + this.dash.dirX * step, BOUNDS.minX, BOUNDS.maxX),
         clamp(oy + this.dash.dirY * step, BOUNDS.minY, BOUNDS.maxY),
@@ -895,6 +943,7 @@ export class ArenaScene extends Phaser.Scene {
             this.scaledDamage(this.dash.dmg),
             Math.atan2(this.dash.dirY, this.dash.dirX),
             modifyKnockback(this.weapon.kind, this.dash.kb),
+            this.dash.ult === true,
           );
         }
       }
@@ -903,6 +952,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const sp =
       moveSpeed(this.stats, this.weapon.kind) *
+      (this.slow > 0 ? KIND_PASSIVE.mageSlowFactor : 1) *
       (this.spin.t > 0 ? 0.6 : 1) *
       (this.hidden > 0 ? ITEM_TUNING.hideSpeedMul : 1);
     const mp = resolveCircle(
@@ -948,6 +998,7 @@ export class ArenaScene extends Phaser.Scene {
             this.scaledDamage(a.dmg),
             Math.atan2(a.dy, a.dx),
             modifyKnockback(this.weapon.kind, a.kb),
+            a.ult === true,
           );
           if (!a.pierce) {
             a.fx.destroy();
@@ -977,6 +1028,7 @@ export class ArenaScene extends Phaser.Scene {
             this.scaledDamage(r.dmg),
             ang,
             modifyKnockback(this.weapon.kind, r.kb),
+            r.ult === true,
           );
         }
       }
@@ -1017,10 +1069,14 @@ export class ArenaScene extends Phaser.Scene {
 
   /* ---------- Sát thương ---------- */
 
-  private hitDummy(dmg: number, angle: number, kb: number): void {
+  private hitDummy(dmg: number, angle: number, kb: number, ult = false): void {
     const d = this.dummy;
     if (!d.alive || this.ended) return;
     const amount = Math.max(1, Math.round(dmg));
+    if (this.weapon.kind === 'mage') {
+      this.slow = KIND_PASSIVE.mageSlowDur;
+      fxFireHit(this, d.x, d.y - 10, this.weapon.color);
+    }
     this.hits += 1;
     this.totalDamage += amount;
     d.hp = Math.max(0, d.hp - amount);
@@ -1028,10 +1084,20 @@ export class ArenaScene extends Phaser.Scene {
     d.wobble = 0.18;
     d.vx += Math.cos(angle) * kb;
     d.vy += Math.sin(angle) * kb;
-    this.dummySprite.setTintFill(0xffffff);
     this.sparks.explode(6, d.x, d.y - 14);
-    fxHitSpark(this, d.x, d.y - 14, this.weapon.color);
-    fxDamageText(this, amount, d.x, d.y - 30);
+    fxHitSpark(this, d.x, d.y - 14, this.weapon.color, skillEffectOf(this.weapon));
+    this.hitFeel.trigger({
+      name: ult ? this.kit[3]?.name : undefined,
+      tint: this.dummySprite,
+      x: d.x,
+      y: d.y - 14,
+      amount,
+      ult,
+      flash: 0.09,
+      onFlashEnd: () => {
+        if (this.dummySprite.active) this.dummySprite.clearTint();
+      },
+    });
     if (amount >= 18) this.cameras.main.shake(70, 0.004);
     haptic(Math.min(26, 10 + amount));
 
@@ -1042,6 +1108,18 @@ export class ArenaScene extends Phaser.Scene {
     const d = this.dummy;
     d.alive = false;
     this.ended = true;
+    this.koSlow = 0.6;
+    this.winnerZoom = 1.0;
+    this.tweens.add({ targets: this.cameras.main, zoom: 1.28, duration: 240, ease: 'Quad.easeOut' });
+    this.weaponSprite.setDepth(60);
+    this.tweens.add({
+      targets: this.weaponSprite,
+      scaleX: this.weaponScale * 2.1,
+      scaleY: this.weaponScale * 2.1,
+      angle: 18,
+      duration: 520,
+      ease: 'Back.easeOut',
+    });
     this.sparks.explode(18, d.x, d.y - 14);
     this.tweens.add({
       targets: this.dummyC,
@@ -1056,7 +1134,7 @@ export class ArenaScene extends Phaser.Scene {
       hits: this.hits,
       damage: this.totalDamage,
     };
-    this.time.delayedCall(460, () => {
+    this.time.delayedCall(1050, () => {
       if (this.scene.isActive()) this.hooks.onResult(result);
     });
   }
@@ -1069,6 +1147,8 @@ export class ArenaScene extends Phaser.Scene {
     this.dummySprite.clearTint().setRotation(0);
     this.playerC.setPosition(PLAYER_START.x, PLAYER_START.y);
     this.weaponSprite.setAlpha(1);
+    this.weaponSprite.setDepth(13).setAngle(0).setScale(this.weaponScale);
+    this.cameras.main.setZoom(1);
     this.joyId = null;
     this.joyVec = { x: 0, y: 0 };
     this.joyBase = { x: JOY.x, y: JOY.y };

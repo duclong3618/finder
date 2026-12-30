@@ -1,7 +1,7 @@
 // Âm thanh tổng hợp bằng WebAudio (không cần tệp âm thanh ngoài).
 export type Sfx =
-  | 'slash' | 'thrust' | 'spin' | 'slam' | 'shot' | 'rain' | 'hit'
-  | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose';
+  | 'slash' | 'thrust' | 'spin' | 'slam' | 'shot' | 'fireball' | 'frost' | 'meteor' | 'rain' | 'hit'
+  | 'ultHit' | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose';
 
 const KEY = 'sd4n_mute_v1';
 let ctx: AudioContext | null = null;
@@ -83,12 +83,30 @@ const SOUNDS: Record<Sfx, () => void> = {
     tone('triangle', 520, 130, 0.09, 0.6);
     noise(4000, 1500, 0.08, 0.35);
   },
+  fireball: () => {
+    tone('sawtooth', 260, 110, 0.2, 0.42);
+    noise(1400, 380, 0.18, 0.5);
+  },
+  frost: () => {
+    [880, 1180, 1560].forEach((f, i) => tone('sine', f, f * 1.08, 0.16, 0.3, i * 0.04));
+    noise(5200, 2400, 0.16, 0.28);
+  },
+  meteor: () => {
+    tone('sawtooth', 700, 90, 0.42, 0.45);
+    noise(2600, 320, 0.4, 0.55, 0.06);
+    for (let i = 0; i < 4; i++) noise(4200, 900, 0.09, 0.35, 0.2 + i * 0.07);
+  },
   rain: () => {
     for (let i = 0; i < 6; i++) noise(4500, 900, 0.09, 0.4, i * 0.07);
   },
   hit: () => {
     tone('square', 220, 70, 0.09, 0.4);
     noise(1200, 300, 0.07, 0.6);
+  },
+  ultHit: () => {
+    tone('square', 260, 55, 0.18, 0.5);
+    tone('sawtooth', 130, 40, 0.22, 0.3, 0.02);
+    noise(2200, 220, 0.2, 0.8);
   },
   dodge: () => noise(600, 2400, 0.12, 0.6),
   hide: () => tone('sine', 700, 180, 0.35, 0.4),
