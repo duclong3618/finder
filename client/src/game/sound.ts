@@ -1,13 +1,17 @@
 // Âm thanh tổng hợp bằng WebAudio (không cần tệp âm thanh ngoài).
 export type Sfx =
   | 'slash' | 'thrust' | 'spin' | 'slam' | 'shot' | 'fireball' | 'frost' | 'meteor' | 'rain' | 'hit'
-  | 'ultHit' | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose';
+  | 'ultHit' | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose'
+  | 'count' | 'whoosh' | 'boom' | 'levelup' | 'forge' | 'forgeCommon' | 'forgeRare' | 'forgeEpic';
 
 const KEY = 'sd4n_mute_v1';
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false;
+/** Từng nhịp đếm số để tiếng cao dần lên. */
+let countStep = 0;
+let countAt = 0;
 const last: Partial<Record<Sfx, number>> = {};
 
 try {
@@ -118,6 +122,40 @@ const SOUNDS: Record<Sfx, () => void> = {
   },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.22, 0.25, i * 0.13)),
   lose: () => [392, 330, 262, 196].forEach((f, i) => tone('triangle', f, f * 0.97, 0.28, 0.45, i * 0.17)),
+  // Tiếng đếm số ngắn, cao dần theo từng nhịp khi số thưởng nhảy lên.
+  count: () => {
+    const now = ctx!.currentTime;
+    if (now - countAt > 0.6) countStep = 0;
+    countAt = now;
+    const f = 560 * Math.pow(2, Math.min(5, countStep) / 12);
+    countStep++;
+    tone('triangle', f, f * 0.96, 0.045, 0.28);
+    tone('sine', f * 2, f * 1.9, 0.03, 0.09);
+  },
+  // Tiếng gió lướt qua khi chuyển cảnh: nhẹ và êm, không gắt.
+  whoosh: () => {
+    noise(260, 1200, 0.28, 0.55);
+    noise(1300, 300, 0.3, 0.42, 0.11);
+  },
+  // Tiếng trầm lớn lúc cao trào (hạ gục): mạnh gần bằng chiêu cuối, không chói.
+  boom: () => {
+    tone('sine', 105, 34, 0.55, 1);
+    tone('triangle', 78, 44, 0.35, 0.38, 0.02);
+    noise(360, 60, 0.4, 0.55);
+    noise(1600, 260, 0.14, 0.2, 0.01);
+  },
+  levelup: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f * 1.01, 0.16, 0.24, i * 0.075)),
+  // Gõ búa rèn: tiếng kim loại chạm rồi rít nhẹ.
+  forge: () => {
+    noise(2600, 900, 0.12, 0.55);
+    tone('triangle', 620, 320, 0.12, 0.4, 0.02);
+  },
+  forgeCommon: () => tone('triangle', 440, 540, 0.1, 0.38),
+  forgeRare: () => [659, 880, 1175].forEach((f, i) => tone('triangle', f, f * 1.02, 0.12, 0.34, i * 0.07)),
+  forgeEpic: () => {
+    tone('sine', 130, 42, 0.42, 0.8);
+    [523, 659, 784, 1047, 1568].forEach((f, i) => tone('square', f, f, 0.2, 0.22, 0.14 + i * 0.075));
+  },
 };
 
 /** Phát một hiệu ứng; bỏ qua nếu vừa phát cùng tiếng đó (tránh chồng âm). */

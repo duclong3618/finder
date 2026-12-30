@@ -181,6 +181,8 @@ export class DuelRoom extends Room {
   private rains: Rain[] = [];
   private matchTime = 0;
   private lastEnd: EndMsg | null = null;
+  /** Hướng cú đẩy của đòn hạ gục gần nhất (vector đơn vị). */
+  private koDir = { x: 0, y: 0 };
 
   onCreate(): void {
     this.maxClients = MAX_SEATS;
@@ -452,6 +454,7 @@ export class DuelRoom extends Room {
     this.rains = [];
     this.matchTime = 0;
     this.lastEnd = null;
+    this.koDir = { x: 0, y: 0 };
   }
 
   private startPayload(): StartMsg {
@@ -769,7 +772,10 @@ export class DuelRoom extends Room {
       Math.round(modifyDamage(from.kind, to.kind, dmg * levelDmgMul(from.level), dist)),
     );
     const force = modifyKnockback(from.kind, kb);
+    const wasAlive = to.hp > 0;
     to.hp = Math.max(0, to.hp - amount);
+    // Đòn làm máu về 0: nhớ hướng đẩy để màn kết quả trượt cùng hướng.
+    if (wasAlive && to.hp <= 0) this.koDir = { x: Math.cos(angle), y: Math.sin(angle) };
     to.kx += Math.cos(angle) * force;
     to.ky += Math.sin(angle) * force;
     if (from.kind === 'mage') to.slow = KIND_PASSIVE.mageSlowDur;
@@ -799,7 +805,17 @@ export class DuelRoom extends Room {
     this.phase = 'ended';
     // Hạ gục nhau giữa 2 nhịp mô phỏng: gửi trạng thái cuối (máu 0) trước khi báo kết thúc.
     if (reason === 'ko') this.broadcast('snap', this.snapPayload());
-    const end: EndMsg = { winnerId, winnerTeam, reason, timeSec: round(this.matchTime, 10) };
+    const end: EndMsg =
+      reason === 'ko'
+        ? {
+            winnerId,
+            winnerTeam,
+            reason,
+            timeSec: round(this.matchTime, 10),
+            koDirX: round(this.koDir.x, 100),
+            koDirY: round(this.koDir.y, 100),
+          }
+        : { winnerId, winnerTeam, reason, timeSec: round(this.matchTime, 10) };
     this.lastEnd = end;
     for (const p of this.players.values()) p.ready = false;
     this.broadcast('end', end);

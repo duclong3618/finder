@@ -23,6 +23,7 @@ import {
   carryItems,
   enchantLabel,
   enchantShort,
+  enchantTier,
   ITEM_IDS,
   ITEM_INFO,
   MAX_ITEM_STACK,
@@ -63,6 +64,7 @@ import {
   type WeaponPayload,
 } from './game/ArenaScene';
 import { PvpScene, type PvpSceneData } from './game/PvpScene';
+import { captureFlySource, type FlySource } from './game/weaponFly';
 import { OnlineSession } from './net/online';
 import { DrawEditor, type DrawState } from './ui/drawEditor';
 import { sfx } from './game/sound';
@@ -92,6 +94,7 @@ const ALL_SCREENS: ScreenName[] = ['lobby', 'draw', 'arena', 'online', 'room', '
 let currentScreen: ScreenName = 'lobby';
 
 function show(name: ScreenName): void {
+  if (name !== currentScreen) sfx('whoosh');
   currentScreen = name;
   for (const s of ALL_SCREENS) {
     $(`screen-${s}`).classList.toggle('active', s === name);
@@ -169,11 +172,13 @@ function renderShop(): void {
     buy.textContent = `Mua · ${info.cost} xu`;
     buy.disabled = profile.coins < info.cost || profile.items[id] >= MAX_ITEM_STACK;
     buy.addEventListener('click', () => {
-      if (buyItem(profile, id)) {
-        showToast(`Đã mua ${info.fullName}.`);
-        renderShop();
-        refreshProfileBar();
-      }
+      if (!buyItem(profile, id)) return;
+      // Giữ nút lại một nhịp để thấy nó nhún rồi nhả ra trước khi vẽ lại lưới.
+      buy.disabled = true;
+      buy.textContent = 'Đã mua ✓';
+      showToast(`Đã mua ${info.fullName}.`);
+      refreshProfileBar();
+      window.setTimeout(renderShop, 190);
     });
     card.append(ic, h, owned, keyTag, desc, buy);
     grid.appendChild(card);
@@ -202,19 +207,48 @@ function renderShop(): void {
   ebtn.className = 'btn primary';
   ebtn.textContent = `Rèn · ${ENCHANT_COST} xu`;
   ebtn.disabled = profile.coins < ENCHANT_COST;
-  ebtn.addEventListener('click', () => {
-    if (profile.coins < ENCHANT_COST) return;
-    const rolled = rollEnchant();
-    profile.coins -= ENCHANT_COST;
-    profile.enchant = rolled;
-    saveProfile(profile);
-    showToast(`Rèn xong: ${ENCHANT_INFO[rolled.stat].icon} ${enchantLabel(rolled)}`);
-    renderShop();
-    refreshProfileBar();
-    onState(editor.state());
-  });
+  ebtn.addEventListener('click', () => startForge(ebtn, ecard, ecur));
   ecard.append(eic, eh, ecur, etag, edesc, ebtn);
   grid.appendChild(ecard);
+}
+
+// Bấm rèn: trừ xu và quay kết quả ngay, nhưng giữ kín một nhịp rồi mới lộ.
+const FORGE_SUSPENSE_MS = 520;
+let forgeBusy = false;
+let forgeTimer = 0;
+
+function startForge(btn: HTMLButtonElement, card: HTMLElement, line: HTMLElement): void {
+  if (forgeBusy || profile.coins < ENCHANT_COST) return;
+  forgeBusy = true;
+  const rolled = rollEnchant();
+  profile.coins -= ENCHANT_COST;
+  profile.enchant = rolled;
+  saveProfile(profile);
+  refreshProfileBar();
+
+  btn.disabled = true;
+  btn.textContent = 'Đang rèn…';
+  line.textContent = 'Đang gõ búa…';
+  card.classList.add('forging');
+  sfx('forge');
+
+  window.clearTimeout(forgeTimer);
+  forgeTimer = window.setTimeout(() => {
+    forgeBusy = false;
+    const tier = enchantTier(rolled.value);
+    renderShop();
+    const fresh = document.querySelector<HTMLElement>('.item-card.enchant');
+    if (fresh) {
+      fresh.classList.add('revealed');
+      if (tier === 'Hiếm') fresh.classList.add('tier-rare');
+      else if (tier === 'Cực phẩm') fresh.classList.add('tier-epic');
+      fresh.querySelector('.owned')?.classList.add('fresh');
+    }
+    // Cực phẩm đã có tiếng trầm riêng trong forgeEpic nên không phát thêm boom.
+    sfx(tier === 'Cực phẩm' ? 'forgeEpic' : tier === 'Hiếm' ? 'forgeRare' : 'forgeCommon');
+    showToast(`Rèn xong: ${ENCHANT_INFO[rolled.stat].icon} ${enchantLabel(rolled)}`);
+    onState(editor.state());
+  }, FORGE_SUSPENSE_MS);
 }
 
 /* ---------- Khung vẽ vũ khí ---------- */
@@ -513,9 +547,11 @@ const pvpOverlay = $('pvp-result-overlay');
 const pvpStatus = $('pvp-status');
 
 function hideResult(): void {
+  cancelRewardFx();
   offlineOverlay.classList.add('hidden');
 }
 function hidePvpResult(): void {
+  cancelRewardFx();
   pvpOverlay.classList.add('hidden');
 }
 function hidePvpStatus(): void {
@@ -526,17 +562,101 @@ function showPvpStatus(text: string): void {
   pvpStatus.classList.remove('hidden');
 }
 
+/* ---------- Bảng kết quả: hiện thắng/thua trước, khựng một nhịp rồi đếm XP/xu ---------- */
+
+const REDUCE_MOTION =
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Thời gian khựng giữa lúc hiện kết quả và lúc bắt đầu đếm thưởng (giây). */
+const RESULT_PAUSE_MS = 460;
+const REWARD_COUNT_MS = 640;
+
+interface RewardView {
+  xp?: number;
+  coins?: number;
+  leveledUp?: boolean;
+  levelAfter?: number;
+}
+
+let rewardRaf = 0;
+const rewardTimers: number[] = [];
+
+function cancelRewardFx(): void {
+  if (rewardRaf) cancelAnimationFrame(rewardRaf);
+  rewardRaf = 0;
+  for (const id of rewardTimers.splice(0)) window.clearTimeout(id);
+}
+
+/**
+ * Thẻ kết quả vào từ phía ngược cú đẩy hạ gục rồi trượt theo đúng hướng cú đẩy.
+ * Không có hướng (hết giờ, xin thua, hòa) thì dùng hiệu ứng bật lên mặc định.
+ */
+function setResultSlide(el: HTMLElement, dir: { x: number; y: number } | null): void {
+  const len = dir ? Math.hypot(dir.x, dir.y) : 0;
+  if (!dir || len < 0.05) {
+    el.classList.remove('slide-dir');
+    el.style.removeProperty('--slide-x');
+    el.style.removeProperty('--slide-y');
+    return;
+  }
+  el.style.setProperty('--slide-x', `${((-dir.x / len) * 72).toFixed(1)}px`);
+  el.style.setProperty('--slide-y', `${((-dir.y / len) * 52).toFixed(1)}px`);
+  el.classList.add('slide-dir');
+}
+
+function finishRewardFx(el: HTMLElement, r: RewardView): void {  if (r.xp === undefined || r.coins === undefined) return;
+  el.textContent = `+${r.xp} XP · +${r.coins} xu`;
+  if (!r.leveledUp) return;
+  const badge = document.createElement('span');
+  badge.className = 'lvl-up';
+  badge.textContent = `LÊN Lv.${r.levelAfter}!`;
+  el.appendChild(badge);
+  sfx('levelup');
+  showToast(`Lên cấp ${r.levelAfter}! +2% máu, +1% sát thương mỗi cấp.`);
+}
+
+function playRewardFx(el: HTMLElement, r: RewardView): void {
+  cancelRewardFx();
+  el.textContent = '';
+  if (r.xp === undefined || r.coins === undefined) return;
+  if (REDUCE_MOTION) {
+    finishRewardFx(el, r);
+    return;
+  }
+  // Khựng lại một nhịp cho tiêu đề kịp đập vào mắt, rồi mới đếm số thưởng.
+  rewardTimers.push(
+    window.setTimeout(() => {
+      sfx('count');
+      const start = performance.now();
+      let lastTick = start;
+      const step = (now: number): void => {
+        const t = Math.min(1, (now - start) / REWARD_COUNT_MS);
+        const k = 1 - Math.pow(1 - t, 3);
+        el.textContent = `+${Math.round(r.xp! * k)} XP · +${Math.round(r.coins! * k)} xu`;
+        if (t < 1) {
+          if (now - lastTick >= 80) {
+            lastTick = now;
+            sfx('count');
+          }
+          rewardRaf = requestAnimationFrame(step);
+        } else {
+          rewardRaf = 0;
+          finishRewardFx(el, r);
+        }
+      };
+      rewardRaf = requestAnimationFrame(step);
+    }, RESULT_PAUSE_MS),
+  );
+}
+
 function showResult(r: ArenaResult): void {
   sfx('win');
   const rew = rewardFor('win', false);
   const res = addReward(profile, rew);
-  let line = `Thời gian ${r.timeSec.toFixed(1)} giây · ${r.hits} đòn · ${r.damage} sát thương`;
-  line += ` · +${rew.xp} XP, +${rew.coins} xu`;
-  if (res.leveledUp) line += ` · LÊN Lv.${res.levelAfter}!`;
-  $('result-line').textContent = line;
+  $('result-line').textContent = `Thời gian ${r.timeSec.toFixed(1)} giây · ${r.hits} đòn · ${r.damage} sát thương`;
   refreshProfileBar();
-  if (res.leveledUp) showToast(`Lên cấp ${res.levelAfter}! +2% máu, +1% sát thương mỗi cấp.`);
+  setResultSlide(offlineOverlay, { x: r.dirX, y: r.dirY });
   offlineOverlay.classList.remove('hidden');
+  playRewardFx($('result-reward'), { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
 }
 
 function newGame(): Phaser.Game {
@@ -565,7 +685,7 @@ function stopArena(): void {
   }
 }
 
-function startArena(weapon: WeaponPayload): void {
+function startArena(weapon: WeaponPayload, from?: FlySource | null): void {
   stopArena();
   hideResult();
   hidePvpResult();
@@ -577,10 +697,19 @@ function startArena(weapon: WeaponPayload): void {
   const game = newGame();
   arenaGame = game;
   const boosted: WeaponPayload = { ...weapon, stats: applyEnchant(weapon.stats, profile.enchant) };
-  game.scene.add('arena', ArenaScene, true, { weapon: boosted, hooks, level: profileLevel(profile), mapId: selectedMap });
+  const flyFrom = REDUCE_MOTION ? null : from ?? null;
+  game.scene.add('arena', ArenaScene, true, {
+    weapon: boosted,
+    hooks,
+    level: profileLevel(profile),
+    mapId: selectedMap,
+    flyFrom,
+  });
 }
 
 function startPvp(start: StartMsg, snap: SnapMsg | null): void {
+  // Chụp vị trí thẻ vũ khí của bạn trong sảnh chờ trước khi ẩn sảnh.
+  const flyFrom = REDUCE_MOTION ? null : captureFlySource('.player-slot.me .weapon-prev');
   stopArena();
   hideResult();
   hidePvpResult();
@@ -597,6 +726,7 @@ function startPvp(start: StartMsg, snap: SnapMsg | null): void {
     session,
     start,
     snap,
+    flyFrom,
     onLeftItems: (left) => {
       // Chỉ trừ phần đã dùng khỏi túi; đạo cụ không mang theo vẫn còn trong túi.
       const l = normalizeItemCounts(left);
@@ -629,24 +759,29 @@ function showPvpEnd(e: EndMsg): void {
       : winnerTeam === myTeam
         ? 'win'
         : 'lose';
-  $('pvp-result-title').textContent = outcome === 'draw' ? 'Hòa!' : outcome === 'win' ? 'Thắng!' : 'Thua!';
+  const title = $('pvp-result-title');
+  title.textContent = outcome === 'draw' ? 'Hòa!' : outcome === 'win' ? 'Thắng!' : 'Thua!';
+  title.className = `res-${outcome}`;
   const reason =
     e.reason === 'time' ? 'Hết giờ' : e.reason === 'forfeit' ? 'Có người rời phòng' : 'Hạ hết đối thủ';
   let line = `${reason} · ${e.timeSec.toFixed(1)} giây`;
+  let reward: RewardView = {};
   if (!pvpAwarded) {
     pvpAwarded = true;
-    if (outcome !== 'draw') sfx(outcome);
     const rew = rewardFor(outcome, true);
     const res = addReward(profile, rew);
-    line += ` · +${rew.xp} XP, +${rew.coins} xu`;
-    if (res.leveledUp) {
-      line += ` · LÊN Lv.${res.levelAfter}!`;
-      showToast(`Lên cấp ${res.levelAfter}! +2% máu, +1% sát thương mỗi cấp.`);
-    }
+    reward = { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter };
     refreshProfileBar();
   }
   $('pvp-result-line').textContent = line;
+  setResultSlide(
+    pvpOverlay,
+    e.koDirX !== undefined && e.koDirY !== undefined ? { x: e.koDirX, y: e.koDirY } : null,
+  );
   pvpOverlay.classList.remove('hidden');
+  // Tiếng thắng/thua phát ngay khi tiêu đề hiện ra; thưởng đếm sau đó một nhịp.
+  if (outcome !== 'draw') sfx(outcome);
+  playRewardFx($('pvp-result-reward'), reward);
 }
 
 /* ---------- Online 1v1: phòng, mã, QR, link mời ---------- */
@@ -1089,7 +1224,7 @@ $('btn-fight').addEventListener('click', () => {
     renderRoom();
     return;
   }
-  startArena(weapon);
+  startArena(weapon, captureFlySource('#draw-canvas'));
 });
 
 $('btn-arena-back').addEventListener('click', () => {

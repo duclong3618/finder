@@ -74,6 +74,8 @@ import {
 } from './touch';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
+import { sfx } from './sound';
+import { WeaponFly, type FlySource } from './weaponFly';
 
 export interface WeaponPayload {
   canvas: HTMLCanvasElement;
@@ -89,6 +91,9 @@ export interface ArenaResult {
   timeSec: number;
   hits: number;
   damage: number;
+  /** Hướng cú đẩy hạ gục hình nộm (để màn kết quả trượt cùng hướng). */
+  dirX: number;
+  dirY: number;
 }
 
 export interface ArenaHooks {
@@ -102,6 +107,8 @@ export interface ArenaData {
   level?: number;
   /** Bản đồ sân đấu. */
   mapId?: string;
+  /** Vị trí khung vẽ trên màn hình để bản vẽ bay vào tay khi vào trận. */
+  flyFrom?: FlySource | null;
 }
 
 const ARENA_W = 640;
@@ -216,6 +223,9 @@ export class ArenaScene extends Phaser.Scene {
   private walkFrame = 0;
   private moving = false;
   private weaponScale = 1;
+  private flySource: FlySource | null = null;
+  private fly: WeaponFly | null = null;
+  private koDir = { x: 0, y: -1 };
 
   private playerC!: Phaser.GameObjects.Container;
   private body!: Phaser.GameObjects.Image;
@@ -253,6 +263,7 @@ export class ArenaScene extends Phaser.Scene {
     this.level = data.level ?? 1;
     this.mapId = normalizeMapId(data.mapId);
     this.obstacles = getMap(this.mapId).obstacles;
+    this.flySource = data.flyFrom ?? null;
   }
 
   create(): void {
@@ -317,6 +328,7 @@ export class ArenaScene extends Phaser.Scene {
     const targetLen = Math.max(12, this.stats.range - 6);
     this.weaponScale = clamp(targetLen / Math.max(1, this.weapon.lengthPx), 0.18, 2.6);
     this.weaponSprite.setScale(this.weaponScale);
+    this.fly = this.flySource ? new WeaponFly(this, this.flySource, this.weaponScale) : null;
 
     // Hạt bụi khi trúng đòn
     this.sparks = this.add
@@ -376,6 +388,8 @@ export class ArenaScene extends Phaser.Scene {
     this.invuln = 0;
     this.hidden = 0;
     this.slow = 0;
+    this.fly = null;
+    this.koDir = { x: 0, y: -1 };
   }
 
   private wobbleFlame(x: number, y: number, i: number): void {
@@ -1101,11 +1115,15 @@ export class ArenaScene extends Phaser.Scene {
     if (amount >= 18) this.cameras.main.shake(70, 0.004);
     haptic(Math.min(26, 10 + amount));
 
-    if (d.hp <= 0) this.killDummy();
+    if (d.hp <= 0) {
+      this.koDir = { x: Math.cos(angle), y: Math.sin(angle) };
+      this.killDummy();
+    }
   }
 
   private killDummy(): void {
     const d = this.dummy;
+    sfx('boom');
     d.alive = false;
     this.ended = true;
     this.koSlow = 0.6;
@@ -1133,6 +1151,8 @@ export class ArenaScene extends Phaser.Scene {
       timeSec: this.elapsed,
       hits: this.hits,
       damage: this.totalDamage,
+      dirX: this.koDir.x,
+      dirY: this.koDir.y,
     };
     this.time.delayedCall(1050, () => {
       if (this.scene.isActive()) this.hooks.onResult(result);
@@ -1159,7 +1179,6 @@ export class ArenaScene extends Phaser.Scene {
   /* ---------- Hình ảnh ---------- */
 
   private updateVisuals(dt: number): void {
-    void dt;
     this.playerC.setPosition(Math.round(this.player.x), Math.round(this.player.y));
     this.dummyC.setPosition(Math.round(this.dummy.x), Math.round(this.dummy.y));
 
@@ -1189,7 +1208,20 @@ export class ArenaScene extends Phaser.Scene {
       const p = 1 - this.spin.t / total;
       wRot = this.spin.base + Math.PI / 2 + p * Math.PI * 4;
     }
-    this.weaponSprite.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+    // Bản vẽ vũ khí bay từ khung vẽ vào tay sau khi vào trận.
+    const flyPos = this.fly?.step(dt, handX, handY, wRot);
+    if (flyPos) {
+      this.weaponSprite
+        .setPosition(Math.round(flyPos.x), Math.round(flyPos.y))
+        .setRotation(flyPos.rot)
+        .setScale(flyPos.scale);
+    } else {
+      if (this.fly) {
+        this.fly = null;
+        this.weaponSprite.setScale(this.weaponScale);
+      }
+      this.weaponSprite.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+    }
 
     // Ẩn mình: mờ đi; bất tử khi né: nhấp nháy.
     let alpha = 1;

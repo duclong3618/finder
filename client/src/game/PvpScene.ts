@@ -81,6 +81,8 @@ import {
 } from './touch';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
+import { WeaponFly, type FlySource } from './weaponFly';
+import { sfx } from './sound';
 
 export interface PvpSceneData {
   session: OnlineSession;
@@ -88,6 +90,8 @@ export interface PvpSceneData {
   snap?: SnapMsg | null;
   /** Gọi khi trận kết thúc: số đạo cụ còn lại của bạn (để trừ vào túi). */
   onLeftItems?: (left: ItemCounts) => void;
+  /** Vị trí thẻ vũ khí trên màn hình để bản vẽ bay vào tay khi vào trận. */
+  flyFrom?: FlySource | null;
 }
 
 const FONT = '"Courier New", ui-monospace, monospace';
@@ -112,6 +116,10 @@ interface Fighter {
   c: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Image;
   weapon: Phaser.GameObjects.Image;
+  /** Cỡ vũ khí khi cầm trong tay. */
+  weaponScale: number;
+  /** Đang bay từ thẻ vũ khí vào tay (chỉ người chơi của máy này). */
+  fly: WeaponFly | null;
   /** Vị trí/hướng đang hiển thị. */
   x: number;
   y: number;
@@ -172,6 +180,7 @@ export class PvpScene extends Phaser.Scene {
   private matchTime = 0;
   private mapId: MapId = 'arena';
   private obstacles: ObstacleDef[] = [];
+  private flySource: FlySource | null = null;
 
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private hud!: Phaser.GameObjects.Container;
@@ -206,6 +215,7 @@ export class PvpScene extends Phaser.Scene {
     this.start = data.start;
     this.initialSnap = data.snap ?? null;
     this.onLeftItems = data.onLeftItems;
+    this.flySource = data.flyFrom ?? null;
   }
 
   create(): void {
@@ -413,7 +423,8 @@ export class PvpScene extends Phaser.Scene {
       .setOrigin(GRIP.x / CANVAS_SIZE, GRIP.y / CANVAS_SIZE)
       .setDepth(13);
     const targetLen = Math.max(12, init.stats.range - 6);
-    weapon.setScale(clamp(targetLen / Math.max(1, init.weapon.lengthPx), 0.18, 2.6));
+    const weaponScale = clamp(targetLen / Math.max(1, init.weapon.lengthPx), 0.18, 2.6);
+    weapon.setScale(weaponScale);
 
     const spawn = PVP_SPAWN[seat] ?? PVP_SPAWN[0];
     this.fighters[seat] = {
@@ -421,6 +432,8 @@ export class PvpScene extends Phaser.Scene {
       c,
       body,
       weapon,
+      weaponScale,
+      fly: seat === this.mySeat && this.flySource ? new WeaponFly(this, this.flySource, weaponScale) : null,
       x: spawn.x,
       y: spawn.y,
       aim: spawn.aim,
@@ -904,6 +917,7 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private onEnd(_e: EndMsg): void {
+    if (_e.reason === 'ko') sfx('boom');
     this.ended = true;
     this.koSlow = 0.6;
     this.winnerSeat = _e.winnerTeam === null ? null : this.fighters.find((f) => f && teamOfSeat(f.init.seat) === _e.winnerTeam)?.init.seat ?? null;
@@ -1081,7 +1095,20 @@ export class PvpScene extends Phaser.Scene {
       const p = clamp(1 - f.spin.t / 0.42, 0, 1);
       wRot = f.spin.base + Math.PI / 2 + p * Math.PI * 4;
     }
-    f.weapon.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+    // Bản vẽ vũ khí bay từ thẻ trong sảnh chờ vào tay khi vào trận.
+    const flyPos = f.fly?.step(dt, handX, handY, wRot);
+    if (flyPos) {
+      f.weapon
+        .setPosition(Math.round(flyPos.x), Math.round(flyPos.y))
+        .setRotation(flyPos.rot)
+        .setScale(flyPos.scale);
+    } else {
+      if (f.fly) {
+        f.fly = null;
+        f.weapon.setScale(f.weaponScale);
+      }
+      f.weapon.setPosition(Math.round(handX), Math.round(handY)).setRotation(wRot);
+    }
 
     // Ẩn mình: gần như tàng hình với đối thủ; núp bụi: đối thủ không thấy, đồng đội thấy mờ.
     const isAlly = f.team === this.myTeam;

@@ -259,6 +259,9 @@ export interface EndMsg {
   winnerTeam: number | null;
   reason: EndReason;
   timeSec: number;
+  /** Hướng cú đẩy hạ gục (vector đơn vị) để màn kết quả trượt cùng hướng. */
+  koDirX?: number;
+  koDirY?: number;
 }
 
 export interface ResumeMsg {
