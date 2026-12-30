@@ -51,13 +51,13 @@ export class OnlineSession {
   constructor(private cb: OnlineCallbacks) {}
 
   /** Tạo phòng mới (bạn là chủ phòng). Máy chủ sinh mã phòng và gửi trong tin 'lobby'. */
-  async createRoom(name: string, level: number, items: ItemCounts, mapId?: string): Promise<void> {
-    const room = await this.client.create('duel', { name, level, items, mapId });
+  async createRoom(name: string, level: number, items: ItemCounts, mapId?: string, token = ''): Promise<void> {
+    const room = await this.client.create('duel', { name, level, items, mapId, token: token || undefined });
     this.attach(room);
   }
 
   /** Vào phòng bằng mã 5 ký tự: tra roomId qua HTTP rồi vào bằng joinById. */
-  async joinByCode(code: string, name: string, level: number, items: ItemCounts): Promise<void> {
+  async joinByCode(code: string, name: string, level: number, items: ItemCounts, token = ''): Promise<void> {
     const res = await fetch(`${SERVER_URL}/api/rooms/${encodeURIComponent(code)}`);
     if (res.status === 404) {
       const err = new Error('Không tìm thấy phòng mã ' + code + '.');
@@ -69,7 +69,7 @@ export class OnlineSession {
     if (!data.roomId) throw new Error('Không tìm thấy phòng.');
     let room: Room;
     try {
-      room = await this.client.joinById(data.roomId, { name, level, items });
+      room = await this.client.joinById(data.roomId, { name, level, items, token: token || undefined });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/full|locked|max/i.test(msg)) {

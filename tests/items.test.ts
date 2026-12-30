@@ -6,7 +6,9 @@ import {
   ENCHANT_MIN,
   ENCHANT_STATS,
   applyEnchant,
+  applyRewardTo,
   carryItems,
+  defaultProfileData,
   enchantLabel,
   enchantShort,
   enchantTier,
@@ -22,6 +24,7 @@ import {
   normalizeItemCounts,
   normalizeItemId,
   normalizeLevel,
+  normalizeProfileData,
   rewardFor,
   rollEnchant,
   totalXpForLevel,
@@ -219,5 +222,36 @@ describe('phù phép vũ khí (rèn ngẫu nhiên)', () => {
     expect(enchantLabel({ stat: 'cooldown', value: 9 })).toBe('Nhanh tay · -9% hồi chiêu (Cực phẩm)');
     expect(enchantShort({ stat: 'hp', value: 4 })).toBe('Bền bỉ +4% máu tối đa');
     expect(enchantShort(null)).toBe('');
+  });
+});
+
+describe('hồ sơ người chơi', () => {
+  it('hồ sơ mặc định và chuẩn hóa dữ liệu lỗi', () => {
+    const d = defaultProfileData();
+    expect(d).toEqual({ xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null });
+    expect(normalizeProfileData(null)).toEqual(d);
+    const p = normalizeProfileData({
+      xp: -5,
+      coins: 9e9,
+      items: { dodge: 99, hide: -2, potion: 2.7 },
+      enchant: { stat: 'damage', value: 99 },
+    });
+    expect(p.xp).toBe(0);
+    expect(p.coins).toBe(999999);
+    expect(p.items).toEqual({ dodge: 9, hide: 0, potion: 2 });
+    expect(p.enchant).toEqual({ stat: 'damage', value: 12 });
+  });
+
+  it('cộng thưởng vào hồ sơ và báo lên cấp', () => {
+    const p = defaultProfileData();
+    const a = applyRewardTo(p, { xp: 80, coins: 10 });
+    expect(a.levelBefore).toBe(1);
+    expect(a.levelAfter).toBe(2);
+    expect(a.leveledUp).toBe(true);
+    expect(p.xp).toBe(80);
+    expect(p.coins).toBe(80);
+    const b = applyRewardTo(p, { xp: 0, coins: 0 });
+    expect(b.leveledUp).toBe(false);
+    expect(b.levelAfter).toBe(2);
   });
 });

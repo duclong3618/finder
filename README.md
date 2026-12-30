@@ -34,7 +34,7 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   - Màu chủ đạo chỉ đổi màu hiệu ứng chiêu.
   - Máu tối đa theo loại (Cung 102, Kiếm/Giáo/Ngựa đồng 120, Đinh ba 126, Rìu 132, Trọng kích 138, Pháp sư 108).
 - **Cấp độ nhân vật + cửa hàng + đạo cụ:**
-  - Hồ sơ lưu trên máy (`sd4n_profile_v1`): XP, xu, túi đạo cụ. Hồ sơ mới: Lv.1, 70 xu, Né 1, Núp 1, Thuốc 1.
+  - **Hồ sơ lưu trên máy chủ:** lần đầu mở game, máy khách xin máy chủ cấp **mã người chơi** (lưu trên máy ở `sd4n_account_v1`) và một hồ sơ mới: Lv.1, 70 xu, Né 1, Núp 1, Thuốc 1. Hồ sơ (XP, xu, túi đạo cụ, phù phép) nằm ở `data/profiles.json` trên máy chủ (đổi thư mục bằng biến `DATA_DIR`). Máy chủ tự kiểm tra xu và túi khi mua đồ, tự trừ 40 xu và quay phù phép khi rèn, tự cộng thưởng và trừ đạo cụ đã dùng sau trận online, và dùng cấp + phù phép trong hồ sơ khi tính trận (bỏ qua số máy khách gửi lên). Mua đồ, rèn và thưởng trận offline đi qua API `/api/profile`, `/api/profile/buy`, `/api/profile/forge`, `/api/profile/reward`. Hồ sơ vẫn được lưu tạm trên máy (`sd4n_profile_v1`) để phòng mất mạng; nếu không gọi được máy chủ, game tạm chạy bằng hồ sơ trên máy như trước (chơi khách).
   - Thắng online +50 XP, +35 xu; thua +18 XP, +12 xu; hòa +30 XP, +22 xu; hạ hình nộm offline +22 XP, +10 xu (thua offline +8 XP, +3 xu). Cấp tối đa 10; ngưỡng lên cấp `50 + 30 × cấp` XP (Lv.1→2: 80 XP, Lv.9→10: 320 XP, tổng Lv.1→10: 1800 XP); mỗi cấp +2% máu tối đa, +1% sát thương (máy chủ tự tính lại máu và sát thương theo cấp gửi lên, kẹp 1..10).
   - **Mực đặc biệt (trong màn vẽ):** Thường, Phát sáng, Cầu vồng, Lửa, Băng, Điện. Mực đổi màu nét vẽ và đổi hiệu ứng chiêu thức (màu nhấn, hạt lửa, mảnh băng, tia chớp, sao lấp lánh, vòng cung cầu vồng). Để "Thường" thì chiêu tự đổi theo màu chủ đạo của vũ khí: đỏ/cam → lửa, vàng → phát sáng, xanh lam/ngọc → băng, tím → điện; màu xám/khác giữ hiệu ứng gốc. Mực được lưu trên máy, gửi lên máy chủ khi đấu online và hiện ở sảnh chờ.
   - **Cửa hàng:** mua đạo cụ bằng xu (túi tối đa 9 mỗi loại).
@@ -63,7 +63,7 @@ Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứ
 
 - **Máy khách (game):** Phaser 3 + TypeScript + Vite. Đồ họa pixel vẽ bằng mã (không cần tệp ảnh ngoài). `qrcode` để vẽ mã QR.
 - **Dùng chung (`shared/`):** `weapon.ts` (loại vũ khí, bộ chiêu, nội tại, chỉ số), `items.ts` (cấp độ, đạo cụ, thưởng trận), `pvp.ts` (giao thức phòng, nén ảnh vũ khí, luật va chạm). Chạy chung ở máy khách và máy chủ.
-- **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`) + Colyseus 0.18 (`DuelRoom`, tối đa 2 người/phòng). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
+- **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`, API hồ sơ `/api/profile*`) + Colyseus 0.18 (`DuelRoom`, tối đa 4 người/phòng: 1v1 hoặc 2v2). Hồ sơ người chơi lưu trong `server/src/profiles.ts` (tệp JSON, không cần cơ sở dữ liệu ngoài). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
 - **Sân đấu:** nền đá kiểu bàn cờ có huy hiệu rune giữa sân, quầng sáng, cờ treo tường, bốn cột lửa có quầng ấm và hạt than bay.
 - **Kiểm thử:** Vitest (52 bài) + kịch bản e2e 2 máy khách tự động (`scripts/e2e-pvp.mjs`).
 
@@ -76,7 +76,8 @@ Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứ
 │       ├── main.ts            # Màn hình, chọn loại vũ khí, phòng online, QR, khung vẽ, cửa hàng
 │       ├── profile.ts        # Hồ sơ trên máy: XP, cấp, xu, túi đạo cụ
 │   ├── style.css
-│   ├── net/online.ts      # Bọc Colyseus SDK: tạo/vào phòng, vào lại
+│       ├── net/online.ts      # Bọc Colyseus SDK: tạo/vào phòng, vào lại
+│       ├── net/profileApi.ts  # Gọi API hồ sơ máy chủ: lấy hồ sơ, mua đồ, rèn, thưởng offline
 │   ├── game/
 │   │   ├── ArenaScene.ts  # Sân offline: hình nộm, 4 chiêu, đạn/mưa tên
 │   │   ├── PvpScene.ts    # Sân online 1v1 theo gói tin máy chủ
@@ -91,8 +92,9 @@ Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứ
 │   ├── weapon.ts              # Loại vũ khí, bộ chiêu, nội tại, chỉ số
 │   └── pvp.ts                 # Tin nhắn phòng, nén ảnh vũ khí, hình học va chạm
 ├── server/src/
-│   ├── index.ts               # HTTP + Colyseus + phục vụ dist/
-│   ├── DuelRoom.ts            # Phòng 1v1: sảnh chờ, mô phỏng 30 Hz, vào lại
+│   ├── index.ts               # HTTP + API hồ sơ + Colyseus + phục vụ dist/
+│   ├── DuelRoom.ts            # Phòng 1v1/2v2: sảnh chờ, mô phỏng 30 Hz, vào lại, cộng thưởng
+│   ├── profiles.ts            # Hồ sơ người chơi trên máy chủ (tệp JSON trong DATA_DIR)
 │   └── registry.ts            # Mã phòng → roomId
 ├── scripts/
 │   ├── build-server.mjs       # esbuild → server/dist/index.mjs
@@ -143,6 +145,8 @@ docker compose up -d --build
 ```
 
 Máy chủ nghe theo biến `PORT` (mặc định 8000). Colyseus dùng chung cổng HTTP nên không cần mở thêm cổng.
+
+**Lưu hồ sơ người chơi:** hồ sơ nằm trong thư mục `DATA_DIR` (mặc định `data/`, tệp `profiles.json`). Docker Compose đã gắn volume `game-data` vào `/app/data`. Trên Render, gói free không có ổ đĩa lâu dài: muốn giữ hồ sơ qua các lần triển khai lại thì gắn ổ đĩa (Disk) vào `/app/data` và đặt biến `DATA_DIR=/app/data`; nếu không, hồ sơ sẽ về mặc định mỗi lần triển khai lại (dữ liệu vẫn giữ khi máy chủ chỉ khởi động lại trong cùng bản triển khai).
 
 ## Bản đồ & vật cản
 

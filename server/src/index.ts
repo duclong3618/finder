@@ -6,6 +6,14 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { DuelRoom } from './DuelRoom';
 import { findRoomIdByCode } from './registry';
 import { normalizeCode } from '../../shared/pvp';
+import { rewardFor } from '../../shared/items';
+import { buyItemFor, createProfile, creditReward, forgeFor, getProfile, type ProfileActionError } from './profiles';
+
+function actionStatus(err: ProfileActionError): number {
+  if (err === 'not_found') return 404;
+  if (err === 'bad_item') return 400;
+  return 409;
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // server/dist/index.mjs -> ../.. = gốc dự án -> dist/
@@ -31,6 +39,58 @@ function setupRoutes(app: express.Application): void {
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, game: 'san-dau-4-nut', online: true });
+  });
+
+  app.use(express.json({ limit: '8kb' }));
+
+  // Hồ sơ người chơi trên máy chủ. Lần đầu gọi không có mã thì máy chủ tạo hồ sơ mới và trả mã người chơi.
+  app.post('/api/profile', (req, res) => {
+    const token = (req.body as { token?: unknown } | undefined)?.token;
+    const existing = getProfile(token);
+    if (existing && typeof token === 'string') {
+      res.json({ token, profile: existing });
+      return;
+    }
+    res.json(createProfile());
+  });
+
+  // Mua đạo cụ: máy chủ tự kiểm tra xu và túi.
+  app.post('/api/profile/buy', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown; id?: unknown };
+    const out = buyItemFor(body.token, body.id);
+    if ('error' in out) {
+      res.status(actionStatus(out.error)).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  // Rèn phù phép: máy chủ tự trừ xu và quay kết quả.
+  app.post('/api/profile/forge', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown };
+    const out = forgeFor(body.token);
+    if ('error' in out) {
+      res.status(actionStatus(out.error)).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  // Thưởng trận offline: máy chủ tự tính mức thưởng từ kết quả gửi lên.
+  app.post('/api/profile/reward', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown; outcome?: unknown };
+    const outcome = body.outcome === 'win' || body.outcome === 'lose' || body.outcome === 'draw' ? body.outcome : null;
+    if (!outcome) {
+      res.status(400).json({ error: 'bad_outcome' });
+      return;
+    }
+    const reward = rewardFor(outcome, false);
+    const out = creditReward(body.token, reward);
+    if (!out) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    res.json({ profile: out.profile, reward, leveledUp: out.leveledUp, levelAfter: out.levelAfter });
   });
 
   // Tra mã phòng 5 ký tự -> roomId để vào phòng bằng mã / link / QR.

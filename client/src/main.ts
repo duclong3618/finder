@@ -40,6 +40,7 @@ import {
   loadProfile,
   profileLevel,
   saveProfile,
+  type Profile,
 } from './profile';
 import {
   normalizeCode,
@@ -66,6 +67,13 @@ import {
 import { PvpScene, type PvpSceneData } from './game/PvpScene';
 import { captureFlySource, type FlySource } from './game/weaponFly';
 import { OnlineSession } from './net/online';
+import {
+  buyItemOnServer,
+  fetchServerProfile,
+  forgeOnServer,
+  loadToken,
+  offlineRewardOnServer,
+} from './net/profileApi';
 import { DrawEditor, type DrawState } from './ui/drawEditor';
 import { sfx } from './game/sound';
 
@@ -118,6 +126,36 @@ function showToast(msg: string): void {
 /* ---------- Hồ sơ: cấp độ, xu, đạo cụ ---------- */
 
 const profile = loadProfile();
+/** true khi hồ sơ đang lấy từ máy chủ (máy chủ giữ tiến trình và tự kiểm tra). */
+let serverProfile = false;
+
+/** Chép hồ sơ máy chủ trả về vào hồ sơ đang dùng và lưu tạm trên máy. */
+function applyServerProfile(next: Profile): void {
+  profile.xp = next.xp;
+  profile.coins = next.coins;
+  profile.items = { ...next.items };
+  profile.enchant = next.enchant ? { ...next.enchant } : null;
+  saveProfile(profile);
+}
+
+/** Đồng bộ hồ sơ với máy chủ. Không gọi được thì chạy tiếp bằng hồ sơ trên máy. */
+async function syncProfileFromServer(): Promise<boolean> {
+  try {
+    applyServerProfile(await fetchServerProfile());
+    serverProfile = true;
+    refreshProfileBar();
+    if (currentScreen === 'shop') renderShop();
+    return true;
+  } catch {
+    serverProfile = false;
+    return false;
+  }
+}
+
+async function ensureServerProfile(): Promise<void> {
+  if (serverProfile) return;
+  await syncProfileFromServer();
+}
 
 function refreshProfileBar(): void {
   const lv = levelFromXp(profile.xp);
@@ -171,8 +209,25 @@ function renderShop(): void {
     buy.className = 'btn primary';
     buy.textContent = `Mua · ${info.cost} xu`;
     buy.disabled = profile.coins < info.cost || profile.items[id] >= MAX_ITEM_STACK;
-    buy.addEventListener('click', () => {
-      if (!buyItem(profile, id)) return;
+    buy.addEventListener('click', async () => {
+      if (buy.disabled) return;
+      buy.disabled = true;
+      if (serverProfile) {
+        // Hồ sơ trên máy chủ: máy chủ tự kiểm tra xu và túi rồi trả hồ sơ mới.
+        try {
+          applyServerProfile(await buyItemOnServer(id));
+        } catch (e) {
+          const code = e instanceof Error ? e.message : '';
+          if (code !== 'not_enough' && code !== 'max_stack' && code !== 'bad_item') {
+            showToast('Không kết nối được máy chủ, thử lại.');
+          }
+          renderShop();
+          return;
+        }
+      } else if (!buyItem(profile, id)) {
+        renderShop();
+        return;
+      }
       // Giữ nút lại một nhịp để thấy nó nhún rồi nhả ra trước khi vẽ lại lưới.
       buy.disabled = true;
       buy.textContent = 'Đã mua ✓';
@@ -217,20 +272,39 @@ const FORGE_SUSPENSE_MS = 520;
 let forgeBusy = false;
 let forgeTimer = 0;
 
-function startForge(btn: HTMLButtonElement, card: HTMLElement, line: HTMLElement): void {
+async function startForge(btn: HTMLButtonElement, card: HTMLElement, line: HTMLElement): Promise<void> {
   if (forgeBusy || profile.coins < ENCHANT_COST) return;
   forgeBusy = true;
-  const rolled = rollEnchant();
-  profile.coins -= ENCHANT_COST;
-  profile.enchant = rolled;
-  saveProfile(profile);
-  refreshProfileBar();
-
   btn.disabled = true;
   btn.textContent = 'Đang rèn…';
   line.textContent = 'Đang gõ búa…';
   card.classList.add('forging');
   sfx('forge');
+
+  if (serverProfile) {
+    // Hồ sơ trên máy chủ: máy chủ tự trừ xu và quay kết quả.
+    try {
+      applyServerProfile(await forgeOnServer());
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      if (code !== 'not_enough') showToast('Không kết nối được máy chủ, thử lại.');
+      forgeBusy = false;
+      renderShop();
+      return;
+    }
+  } else {
+    const rolled = rollEnchant();
+    profile.coins -= ENCHANT_COST;
+    profile.enchant = rolled;
+    saveProfile(profile);
+  }
+  refreshProfileBar();
+  const rolled = profile.enchant;
+  if (!rolled) {
+    forgeBusy = false;
+    renderShop();
+    return;
+  }
 
   window.clearTimeout(forgeTimer);
   forgeTimer = window.setTimeout(() => {
@@ -661,13 +735,30 @@ function playRewardFx(el: HTMLElement, r: RewardView): void {
 
 function showResult(r: ArenaResult): void {
   sfx('win');
-  const rew = rewardFor('win', false);
-  const res = addReward(profile, rew);
   $('result-line').textContent = `Thời gian ${r.timeSec.toFixed(1)} giây · ${r.hits} đòn · ${r.damage} sát thương`;
-  refreshProfileBar();
   setResultSlide(offlineOverlay, { x: r.dirX, y: r.dirY });
   offlineOverlay.classList.remove('hidden');
-  playRewardFx($('result-reward'), { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
+  void grantOfflineReward();
+}
+
+/** Cộng thưởng trận offline: máy chủ tính khi có hồ sơ máy chủ, không thì cộng trên máy. */
+async function grantOfflineReward(): Promise<void> {
+  const el = $('result-reward');
+  if (serverProfile) {
+    try {
+      const res = await offlineRewardOnServer('win');
+      applyServerProfile(res.profile);
+      refreshProfileBar();
+      playRewardFx(el, { xp: res.reward.xp, coins: res.reward.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
+      return;
+    } catch {
+      /* mất kết nối giữa chừng: cộng tạm trên máy */
+    }
+  }
+  const rew = rewardFor('win', false);
+  const res = addReward(profile, rew);
+  refreshProfileBar();
+  playRewardFx(el, { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
 }
 
 function newGame(): Phaser.Game {
@@ -739,6 +830,8 @@ function startPvp(start: StartMsg, snap: SnapMsg | null): void {
     snap,
     flyFrom,
     onLeftItems: (left) => {
+      // Hồ sơ trên máy chủ: máy chủ tự trừ đạo cụ đã dùng khi hết trận.
+      if (serverProfile) return;
       // Chỉ trừ phần đã dùng khỏi túi; đạo cụ không mang theo vẫn còn trong túi.
       const l = normalizeItemCounts(left);
       for (const id of ITEM_IDS) {
@@ -779,9 +872,18 @@ function showPvpEnd(e: EndMsg): void {
   let reward: RewardView = {};
   if (!pvpAwarded) {
     pvpAwarded = true;
-    const rew = rewardFor(outcome, true);
-    const res = addReward(profile, rew);
-    reward = { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter };
+    if (e.reward && e.profile) {
+      // Máy chủ đã tự cộng thưởng và trừ đạo cụ đã dùng; chỉ hiện số và cập nhật hồ sơ.
+      const before = levelFromXp(profile.xp).level;
+      applyServerProfile(e.profile);
+      const after = levelFromXp(profile.xp).level;
+      serverProfile = true;
+      reward = { xp: e.reward.xp, coins: e.reward.coins, leveledUp: !!e.leveledUp || after > before, levelAfter: after };
+    } else {
+      const rew = rewardFor(outcome, true);
+      const res = addReward(profile, rew);
+      reward = { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter };
+    }
     refreshProfileBar();
   }
   $('pvp-result-line').textContent = line;
@@ -896,7 +998,8 @@ async function joinRoom(codeRaw: string): Promise<void> {
   const btn = buttonEl('btn-join-room');
   btn.disabled = true;
   try {
-    await session.joinByCode(code, getPlayerName(), profileLevel(profile), { ...profile.items });
+    await ensureServerProfile();
+    await session.joinByCode(code, getPlayerName(), profileLevel(profile), { ...profile.items }, loadToken());
     history.replaceState({}, '', location.pathname);
   } catch (e) {
     setOnlineError(e instanceof Error ? e.message : 'Không vào được phòng.');
@@ -1186,7 +1289,8 @@ $('btn-create-room').addEventListener('click', async () => {
   const btn = buttonEl('btn-create-room');
   btn.disabled = true;
   try {
-    await session.createRoom(getPlayerName(), profileLevel(profile), { ...profile.items }, selectedMap);
+    await ensureServerProfile();
+    await session.createRoom(getPlayerName(), profileLevel(profile), { ...profile.items }, selectedMap, loadToken());
     history.replaceState({}, '', location.pathname);
   } catch {
     setOnlineError('Không tạo được phòng. Kiểm tra mạng rồi thử lại.');
@@ -1357,6 +1461,8 @@ refreshProfileBar();
 /* ---------- Khởi động: nạp bản vẽ, tên, link mời ---------- */
 
 onState(editor.state());
+// Lấy hồ sơ từ máy chủ (hoặc tạo mã người chơi mới). Lỗi mạng thì vẫn dùng hồ sơ trên máy.
+void syncProfileFromServer();
 try {
   setInkEffect(normalizeInkEffect(localStorage.getItem(EFFECT_KEY)));
   const saved = localStorage.getItem(STORAGE_KEY);

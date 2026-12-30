@@ -190,6 +190,50 @@ export function rewardFor(outcome: MatchOutcome, online: boolean): MatchReward {
   return online ? { xp: 18, coins: 12 } : { xp: 8, coins: 3 };
 }
 
+/* ---------- Hồ sơ người chơi ---------- */
+
+export const MAX_COINS = 999999;
+export const MAX_XP = 1000000;
+
+/** Hồ sơ người chơi (lưu trên máy chủ hoặc trên máy khi không có máy chủ). */
+export interface ProfileData {
+  xp: number;
+  coins: number;
+  items: ItemCounts;
+  enchant: Enchant | null;
+}
+
+export function defaultProfileData(): ProfileData {
+  return { xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null };
+}
+
+function clampInt(value: unknown, lo: number, hi: number): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return lo;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+/** Chuẩn hóa hồ sơ đọc từ nơi lưu trữ; dữ liệu thiếu thì dùng mặc định. */
+export function normalizeProfileData(raw: unknown): ProfileData {
+  if (!raw || typeof raw !== 'object') return defaultProfileData();
+  const o = raw as Record<string, unknown>;
+  return {
+    xp: clampInt(o.xp, 0, MAX_XP),
+    coins: clampInt(o.coins, 0, MAX_COINS),
+    items: normalizeItemCounts(o.items),
+    enchant: normalizeEnchant(o.enchant),
+  };
+}
+
+/** Cộng thưởng vào hồ sơ (sửa trực tiếp) và trả về cấp trước/sau. */
+export function applyRewardTo(p: ProfileData, r: MatchReward): { levelBefore: number; levelAfter: number; leveledUp: boolean } {
+  const levelBefore = levelFromXp(p.xp).level;
+  p.xp = clampInt(p.xp + Math.max(0, Math.floor(r.xp)), 0, MAX_XP);
+  p.coins = clampInt(p.coins + Math.max(0, Math.floor(r.coins)), 0, MAX_COINS);
+  const levelAfter = levelFromXp(p.xp).level;
+  return { levelBefore, levelAfter, leveledUp: levelAfter > levelBefore };
+}
+
 /* ---------- Phù phép vũ khí (rèn ngẫu nhiên) ---------- */
 
 export type EnchantStat = 'damage' | 'range' | 'cooldown' | 'speed' | 'hp';

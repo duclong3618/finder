@@ -63,14 +63,18 @@ import {
   ITEM_INFO,
   ITEM_TUNING,
   levelDmgMul,
+  levelFromXp,
   levelHpMul,
   normalizeItemCounts,
   normalizeItemId,
   normalizeLevel,
+  rewardFor,
   type ItemCounts,
   type ItemId,
+  type MatchOutcome,
 } from '../../shared/items';
 import { makeRoomCode, registerRoomCode, unregisterRoomCode } from './registry';
+import { creditReward, deductItems, getProfile } from './profiles';
 
 interface RoomPlayer {
   id: string;
@@ -82,6 +86,10 @@ interface RoomPlayer {
   ready: boolean;
   connected: boolean;
   weapon: NetWeapon | null;
+  /** Mã hồ sơ trên máy chủ (rỗng = khách, dùng chỉ số do máy khách gửi lên). */
+  token: string;
+  /** Chỉ số vũ khí trước khi cộng phù phép (để cộng lại khi hồ sơ đổi). */
+  baseStats: WeaponStats | null;
 }
 
 interface SimPlayer {
@@ -180,7 +188,10 @@ export class DuelRoom extends Room {
   private projs: Proj[] = [];
   private rains: Rain[] = [];
   private matchTime = 0;
-  private lastEnd: EndMsg | null = null;
+  /** Tin kết thúc riêng cho từng người chơi (kèm thưởng và hồ sơ đã cộng). */
+  private lastEnds = new Map<string, EndMsg>();
+  /** Số đạo cụ mang vào trận theo ghế (để trừ số đã dùng khi hết trận). */
+  private carried: (ItemCounts | null)[] = new Array(MAX_SEATS).fill(null);
   /** Hướng cú đẩy của đòn hạ gục gần nhất (vector đơn vị). */
   private koDir = { x: 0, y: 0 };
 
@@ -200,20 +211,25 @@ export class DuelRoom extends Room {
 
   onJoin(
     client: Client,
-    options: { name?: string; level?: unknown; items?: unknown; mapId?: unknown } | undefined,
+    options: { name?: string; level?: unknown; items?: unknown; mapId?: unknown; token?: unknown } | undefined,
   ): void {
     const seat = this.freeSeat();
     const name = normalizeName(options?.name);
+    // Có mã hồ sơ hợp lệ thì lấy cấp và túi đạo cụ từ máy chủ, bỏ qua số máy khách gửi lên.
+    const prof = getProfile(options?.token);
+    const token = prof && typeof options?.token === 'string' ? options.token : '';
     this.players.set(client.sessionId, {
       id: client.sessionId,
       seat,
       name,
-      level: normalizeLevel(options?.level),
-      items: normalizeItemCounts(options?.items),
+      level: prof ? levelFromXp(prof.xp).level : normalizeLevel(options?.level),
+      items: prof ? normalizeItemCounts(prof.items) : normalizeItemCounts(options?.items),
       kind: 'sword',
       ready: false,
       connected: true,
       weapon: null,
+      token,
+      baseStats: null,
     });
     if (!this.hostId) {
       this.hostId = client.sessionId;
@@ -259,7 +275,8 @@ export class DuelRoom extends Room {
       client.send('resume', msg);
     } else {
       client.send('lobby', this.lobbyState());
-      if (this.phase === 'ended' && this.lastEnd) client.send('end', this.lastEnd);
+      const ended = this.lastEnds.get(client.sessionId);
+      if (this.phase === 'ended' && ended) client.send('end', ended);
     }
   }
 
@@ -310,7 +327,8 @@ export class DuelRoom extends Room {
       }
       const kind = normalizeKind(msg?.kind);
       const effect = normalizeInkEffect(msg?.effect);
-      const enchant = normalizeEnchant(msg?.enchant);
+      // Có hồ sơ trên máy chủ thì dùng phù phép trong hồ sơ, không tin số máy khách gửi.
+      const enchant = p.token ? (getProfile(p.token)?.enchant ?? null) : normalizeEnchant(msg?.enchant);
       const rgba = unpackWeaponRgba(raw);
       const info = rgba ? analyzeWeaponPixels(rgba, kind) : null;
       if (!info || !info.stats || !info.valid) {
@@ -318,6 +336,7 @@ export class DuelRoom extends Room {
         return;
       }
       p.kind = kind;
+      p.baseStats = info.stats;
       p.weapon = {
         bytes: raw,
         kind,
@@ -400,7 +419,10 @@ export class DuelRoom extends Room {
       if (this.phase !== 'ended') return;
       this.phase = 'lobby';
       this.clearMatch();
-      for (const p of this.players.values()) p.ready = false;
+      for (const p of this.players.values()) {
+        p.ready = false;
+        this.syncProfile(p);
+      }
       const me = this.players.get(client.sessionId);
       if (me && me.weapon && msg?.ready) me.ready = true;
       this.broadcastLobby();
@@ -418,6 +440,7 @@ export class DuelRoom extends Room {
   }
 
   private lobbyState(): LobbyMsg {
+    for (const p of this.players.values()) this.syncProfile(p);
     const players: LobbyPlayer[] = [...this.players.values()]
       .sort((a, b) => a.seat - b.seat)
       .map((p) => ({
@@ -448,12 +471,25 @@ export class DuelRoom extends Room {
 
   /* ---------- Trận đấu ---------- */
 
+  /** Đồng bộ cấp, túi đạo cụ và phù phép từ hồ sơ trên máy chủ (nếu người chơi có mã hồ sơ). */
+  private syncProfile(p: RoomPlayer): void {
+    if (!p.token) return;
+    const prof = getProfile(p.token);
+    if (!prof) return;
+    p.level = levelFromXp(prof.xp).level;
+    p.items = normalizeItemCounts(prof.items);
+    if (p.weapon && p.baseStats) {
+      p.weapon = { ...p.weapon, stats: applyEnchant(p.baseStats, prof.enchant), enchant: prof.enchant };
+    }
+  }
+
   private clearMatch(): void {
     this.sim = new Array(MAX_SEATS).fill(null);
     this.projs = [];
     this.rains = [];
     this.matchTime = 0;
-    this.lastEnd = null;
+    this.lastEnds.clear();
+    this.carried = new Array(MAX_SEATS).fill(null);
     this.koDir = { x: 0, y: 0 };
   }
 
@@ -511,8 +547,12 @@ export class DuelRoom extends Room {
     this.clearMatch();
     for (const p of this.players.values()) {
       if (!p.weapon) continue;
+      this.syncProfile(p);
       const spawn = PVP_SPAWN[p.seat] ?? PVP_SPAWN[0];
       const maxHp = Math.round(p.weapon.stats.hp * levelHpMul(p.level));
+      // Giới hạn số đạo cụ được mang vào mỗi trận (chống lạm dụng Né/Núp).
+      const items = carryItems(normalizeItemCounts(p.items));
+      this.carried[p.seat] = { ...items };
       this.sim[p.seat] = {
         id: p.id,
         seat: p.seat,
@@ -521,8 +561,7 @@ export class DuelRoom extends Room {
         kind: p.kind,
         weapon: p.weapon,
         stats: p.weapon.stats,
-        // Giới hạn số đạo cụ được mang vào mỗi trận (chống lạm dụng Né/Núp).
-        items: carryItems(normalizeItemCounts(p.items)),
+        items,
         itemCds: { dodge: 0, hide: 0, potion: 0 },
         hidden: 0,
         expose: 0,
@@ -816,9 +855,30 @@ export class DuelRoom extends Room {
             koDirY: round(this.koDir.y, 100),
           }
         : { winnerId, winnerTeam, reason, timeSec: round(this.matchTime, 10) };
-    this.lastEnd = end;
-    for (const p of this.players.values()) p.ready = false;
-    this.broadcast('end', end);
+    this.lastEnds.clear();
+    for (const p of this.players.values()) {
+      p.ready = false;
+      let msg: EndMsg = end;
+      if (p.token) {
+        // Người chơi có hồ sơ trên máy chủ: máy chủ tự trừ đạo cụ đã dùng và cộng thưởng.
+        const sim = this.sim[p.seat];
+        const carried = this.carried[p.seat] ?? carryItems(normalizeItemCounts(p.items));
+        if (sim) {
+          const used: ItemCounts = { dodge: 0, hide: 0, potion: 0 };
+          for (const id of ITEM_IDS) used[id] = Math.max(0, carried[id] - sim.items[id]);
+          deductItems(p.token, used);
+        }
+        const outcome: MatchOutcome =
+          winnerTeam !== null ? (teamOfSeat(p.seat) === winnerTeam ? 'win' : 'lose') : 'draw';
+        const reward = rewardFor(outcome, true);
+        const cred = creditReward(p.token, reward);
+        if (cred) {
+          msg = { ...end, reward, profile: cred.profile, leveledUp: cred.leveledUp, levelAfter: cred.levelAfter };
+        }
+      }
+      this.lastEnds.set(p.id, msg);
+      this.clients.find((c) => c.sessionId === p.id)?.send('end', msg);
+    }
   }
 
   /* ---------- Vòng lặp mô phỏng (30 Hz) ---------- */

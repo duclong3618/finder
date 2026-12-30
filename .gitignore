@@ -12,6 +12,9 @@ ui_shots/
 *.log
 .cloud-attachments/
 
+# Hồ sơ người chơi lưu trên máy chủ (tạo lúc chạy, không đưa lên git)
+data/
+
 # Bản chụp mã nguồn người dùng thả vào, đã gộp vào client/src
 client/src-them-loai/
 client/src-them-loai.zip

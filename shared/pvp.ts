@@ -8,7 +8,7 @@ import {
   type WeaponKind,
   type WeaponStats,
 } from './weapon';
-import type { Enchant, ItemCounts, ItemId } from './items';
+import type { Enchant, ItemCounts, ItemId, MatchReward, ProfileData } from './items';
 
 export const ARENA_W = 640;
 export const ARENA_H = 360;
@@ -262,6 +262,12 @@ export interface EndMsg {
   /** Hướng cú đẩy hạ gục (vector đơn vị) để màn kết quả trượt cùng hướng. */
   koDirX?: number;
   koDirY?: number;
+  /** Thưởng máy chủ đã cộng vào hồ sơ (chỉ có khi người chơi dùng hồ sơ trên máy chủ). */
+  reward?: MatchReward;
+  /** Hồ sơ sau trận do máy chủ trả về. */
+  profile?: ProfileData;
+  leveledUp?: boolean;
+  levelAfter?: number;
 }
 
 export interface ResumeMsg {
