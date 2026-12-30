@@ -11,8 +11,8 @@ import {
 const BOUNDS = { minX: 28, maxX: 612, minY: 62, maxY: 336 };
 
 describe('bản đồ sân đấu', () => {
-  it('có 5 bản đồ, mặc định là Sân Cổ, map nào cũng có vật cản', () => {
-    expect(MAP_LIST.length).toBe(5);
+  it('có 7 bản đồ, mặc định là Sân Cổ, map nào cũng có vật cản', () => {
+    expect(MAP_LIST.length).toBe(7);
     expect(normalizeMapId('không-có')).toBe(DEFAULT_MAP_ID);
     for (const m of MAP_LIST) {
       expect(m.obstacles.length).toBeGreaterThan(0);
@@ -33,7 +33,7 @@ describe('bản đồ sân đấu', () => {
   });
 
   it('hành lang giữa y≈200 thông ở các map thường, bị chặn ở Mê Cung Đá', () => {
-    for (const id of ['arena', 'forest', 'lava', 'ruins']) {
+    for (const id of ['arena', 'forest', 'lava', 'ruins', 'ice', 'volcano']) {
       const m = getMap(id);
       expect(segmentHitsObstacle(130, 200, 510, 200, 10, m.obstacles)).toBe(false);
     }

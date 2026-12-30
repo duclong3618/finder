@@ -76,7 +76,7 @@ import {
   type MatchOutcome,
 } from '../../shared/items';
 import { makeRoomCode, registerRoomCode, unregisterRoomCode } from './registry';
-import { creditReward, deductItems, getProfile } from './profiles';
+import { addRankPoints, creditReward, deductItems, getProfile, setProfileName } from './profiles';
 
 interface RoomPlayer {
   id: string;
@@ -187,6 +187,8 @@ export class DuelRoom extends Room {
   private mapId: MapId = DEFAULT_MAP_ID;
   /** Chế độ trận: đấu đội (1v1 / 2v2) hoặc hỗn chiến mỗi người một phe (chủ phòng chọn). */
   private mode: GameMode = 'team';
+  /** Đồng hồ bão sát thương của chế độ sinh tồn. */
+  private survivalT = 4;
   private players = new Map<string, RoomPlayer>();
   /** Theo ghế (0..MAX_SEATS-1). */
   private sim: (SimPlayer | null)[] = new Array(MAX_SEATS).fill(null);
@@ -223,6 +225,7 @@ export class DuelRoom extends Room {
     // Có mã hồ sơ hợp lệ thì lấy cấp và túi đạo cụ từ máy chủ, bỏ qua số máy khách gửi lên.
     const prof = getProfile(options?.token);
     const token = prof && typeof options?.token === 'string' ? options.token : '';
+    if (token) setProfileName(token, name);
     this.players.set(client.sessionId, {
       id: client.sessionId,
       seat,
@@ -377,13 +380,13 @@ export class DuelRoom extends Room {
     this.onMessage('start', (client) => {
       if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
       const list = [...this.players.values()];
-      const okCount = this.mode === 'ffa' ? list.length >= 2 && list.length <= MAX_SEATS : list.length === 2 || list.length === 4;
+      const solo = this.mode !== 'team';
+      const okCount = solo ? list.length >= 2 && list.length <= MAX_SEATS : list.length === 2 || list.length === 4;
       if (!okCount) {
         client.send('toast', {
-          msg:
-            this.mode === 'ffa'
-              ? 'Hỗn chiến cần 2–4 người.'
-              : 'Cần đủ 2 người (1v1) hoặc 4 người (2v2).',
+          msg: solo
+            ? 'Hỗn chiến / sinh tồn cần 2–4 người.'
+            : 'Cần đủ 2 người (1v1) hoặc 4 người (2v2).',
         });
         return;
       }
@@ -495,7 +498,7 @@ export class DuelRoom extends Room {
 
   /** Danh sách mã phe có thể có trong trận. */
   private teamIds(): number[] {
-    return this.mode === 'ffa' ? [0, 1, 2, 3] : [0, 1];
+    return this.mode !== 'team' ? [0, 1, 2, 3] : [0, 1];
   }
 
   /** Các phe hiện còn người sống. */
@@ -926,6 +929,7 @@ export class DuelRoom extends Room {
           winnerTeam !== null ? (this.teamOf(p.seat) === winnerTeam ? 'win' : 'lose') : 'draw';
         const reward = rewardFor(outcome, true);
         const cred = creditReward(p.token, reward);
+        addRankPoints(p.token, outcome === 'win' ? 25 : outcome === 'draw' ? 10 : -10);
         if (cred) {
           msg = { ...end, reward, profile: cred.profile, leveledUp: cred.leveledUp, levelAfter: cred.levelAfter };
         }
@@ -1047,6 +1051,21 @@ export class DuelRoom extends Room {
 
     this.updateProjectiles(dt, events);
     this.updateRains(dt, events);
+
+    // Sinh tồn: sau 8 giây, cứ 3,5 giây bão giáng ngẫu nhiên 8% máu tối đa vào một người còn sống.
+    if (this.mode === 'survival' && this.matchTime > 8) {
+      this.survivalT -= dt;
+      if (this.survivalT <= 0) {
+        this.survivalT = 3.5;
+        const alive = this.sim.filter((q): q is SimPlayer => !!q && q.hp > 0);
+        if (alive.length >= 2) {
+          const victim = alive[Math.floor(Math.random() * alive.length)];
+          const dmg = Math.max(4, Math.round(victim.maxHp * 0.08));
+          victim.hp = Math.max(0, victim.hp - dmg);
+          events.push({ k: 'hit', target: victim.seat, amount: dmg, x: round(victim.x, 10), y: round(victim.y, 10) });
+        }
+      }
+    }
 
     if (events.length) this.broadcast('ev', events);
 

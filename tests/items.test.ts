@@ -228,7 +228,7 @@ describe('phù phép vũ khí (rèn ngẫu nhiên)', () => {
 describe('hồ sơ người chơi', () => {
   it('hồ sơ mặc định và chuẩn hóa dữ liệu lỗi', () => {
     const d = defaultProfileData();
-    expect(d).toEqual({ xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null });
+    expect(d).toEqual({ xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null, rp: 0, name: '' });
     expect(normalizeProfileData(null)).toEqual(d);
     const p = normalizeProfileData({
       xp: -5,
@@ -240,6 +240,8 @@ describe('hồ sơ người chơi', () => {
     expect(p.coins).toBe(999999);
     expect(p.items).toEqual({ dodge: 9, hide: 0, potion: 2 });
     expect(p.enchant).toEqual({ stat: 'damage', value: 12 });
+    expect(p.rp).toBe(0);
+    expect(p.name).toBe('');
   });
 
   it('cộng thưởng vào hồ sơ và báo lên cấp', () => {

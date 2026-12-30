@@ -87,6 +87,10 @@ import { WeaponFly, type FlySource } from './weaponFly';
 import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
 import { weaponPose, type WeaponAnim } from './weaponAnim';
+import { Pet } from './pet';
+import { addWeather } from './weather';
+import { applyHeroTint } from './customize';
+import { saveReplay, type ReplayFrame } from './replay';
 
 export interface PvpSceneData {
   session: OnlineSession;
@@ -212,6 +216,9 @@ export class PvpScene extends Phaser.Scene {
   private keySkills: Phaser.Input.Keyboard.Key[] = [];
   private sendT = 0;
   private lastSent = { x: 99, y: 99 };
+  private pet: Pet | null = null;
+  private replayFrames: ReplayFrame[] = [];
+  private stepT = 0;
 
   constructor() {
     super('pvp');
@@ -350,7 +357,9 @@ export class PvpScene extends Phaser.Scene {
     this.oppName =
       this.mode === 'ffa'
         ? `Hỗn chiến · ${foes.length} đối thủ`
-        : foes.map((p) => p.name).join(' + ') || 'Đối thủ';
+        : this.mode === 'survival'
+          ? `Sinh tồn · ${foes.length} đối thủ`
+          : foes.map((p) => p.name).join(' + ') || 'Đối thủ';
 
     for (const init of players) this.buildFighter(init);
 
@@ -368,6 +377,11 @@ export class PvpScene extends Phaser.Scene {
 
     this.buildHud();
     this.bindInput();
+    const myFighter = this.fighters[this.mySeat];
+    if (myFighter) applyHeroTint(myFighter.body);
+    addWeather(this, this.mapId);
+    this.pet = new Pet(this, myFighter?.x ?? 130, (myFighter?.y ?? 200) + 8);
+    this.replayFrames = [];
 
     // Camera luôn canh giữa hai người chơi để cả hai cùng trong khung hình.
     this.cameras.main.centerOn(ARENA_W / 2, ARENA_H / 2);
@@ -392,7 +406,7 @@ export class PvpScene extends Phaser.Scene {
 
   /** Màu vòng sáng dưới chân theo phe. */
   private seatColor(seat: number): number {
-    if (this.mode === 'ffa') return [0x3ec6b3, 0xe2574c, 0xf0c45c, 0xc07bff][this.teamOf(seat) % 4];
+    if (this.mode !== 'team') return [0x3ec6b3, 0xe2574c, 0xf0c45c, 0xc07bff][this.teamOf(seat) % 4];
     return this.teamOf(seat) === this.myTeam ? 0x3ec6b3 : 0xe2574c;
   }
 
@@ -739,6 +753,9 @@ export class PvpScene extends Phaser.Scene {
 
   private onSnap(s: SnapMsg): void {
     this.lastSnap = s;
+    // Ghi lại đoạn cuối trận để xem lại (tối đa 600 khung ≈ 20 giây).
+    this.replayFrames.push({ t: s.t, p: s.p.map((q) => (q ? [q[0], q[1], q[2], q[3]] : [])) });
+    if (this.replayFrames.length > 600) this.replayFrames.shift();
     this.matchTime = s.t;
     for (const f of this.fighters) {
       const p: SeatSnap | undefined = s.p[f.init.seat];
@@ -810,6 +827,7 @@ export class PvpScene extends Phaser.Scene {
       } else if (ev.k === 'dash') {
         const f = this.fighter(ev.seat);
         if (!f) continue;
+        if (ev.seat === this.mySeat) sfx('dash');
         const kind = f.init.weapon.kind;
         if (kind === 'bow') {
           // Lộn né: chỉ có bụi mờ
@@ -878,6 +896,7 @@ export class PvpScene extends Phaser.Scene {
           f.fireGlow = null;
         }
         f.flash = 0.09;
+        if (ev.amount >= 25) sfx('heavy');
         f.body.setTintFill(0xffffff);
         this.sparks.explode(6, ev.x, ev.y - 14);
         fxHitSpark(this, ev.x, ev.y - 14, f.init.weapon.color, skillEffectOf(f.init.weapon));
@@ -951,6 +970,9 @@ export class PvpScene extends Phaser.Scene {
   }
 
   private onEnd(_e: EndMsg): void {
+    if (this.replayFrames.length >= 10) {
+      saveReplay({ mapId: this.mapId, frames: this.replayFrames.slice(), seats: this.start.players.length });
+    }
     if (_e.reason === 'ko') sfx('boom');
     this.ultHitWindow = 0;
     this.ended = true;
@@ -1039,6 +1061,20 @@ export class PvpScene extends Phaser.Scene {
     const k = 1 - Math.exp(-dt * 20);
     if (dt > 0) this.processEvents();
     for (const f of this.fighters) this.updateFighter(f, dt, k);
+    const mine = this.fighter(this.mySeat);
+    if (mine) {
+      this.pet?.update(mine.x, mine.y, dt);
+      // Tiếng bước chân khi người chơi của máy này đi lại.
+      if (!this.ended && (Math.abs(mv.x) > 0.1 || Math.abs(mv.y) > 0.1)) {
+        this.stepT -= dt;
+        if (this.stepT <= 0) {
+          this.stepT = 0.26;
+          sfx('step');
+        }
+      } else {
+        this.stepT = 0;
+      }
+    }
     this.updateCamera(dt);
     this.updateHud();
   }

@@ -8,6 +8,8 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 
 Đã có:
 
+- **Mới:** 2 bản đồ Hang Băng / Núi Lửa; thời tiết theo bản đồ (lá rơi, tuyết, tro lửa); mèo nhỏ đi theo; nhiệm vụ hằng ngày (thắng online/offline, rèn) tự thưởng xu; đổi màu áo trong cửa hàng; xếp hạng online (RP, top 10 trên máy chủ); chế độ **Sinh tồn** trong phòng online (bão giáng máu mỗi 3,5 giây); **2 người cùng máy**; **xem lại trận online** (~20 giây cuối); thêm tiếng bước chân, lướt, trúng đòn nặng.
+- **Chơi 3D (tách riêng):** nút "🧊 Chơi chế độ 3D" đứng đầu sảnh mở bản chơi 3D bằng Three.js ở lớp riêng: dùng vũ khí tự vẽ (hình vẽ, chỉ số, phù phép, cấp), bản đồ đang chọn (vật cản, bụi cỏ, thời tiết), 4 chiêu, 3 đạo cụ, mèo nhỏ, âm thanh và nhận thưởng khi hạ hình nộm như bản offline 2D. Chế độ 2D không đổi; Three.js chỉ tải khi bấm nút. Máy tính WASD + chuột (Space/J đòn thường, K L U chiêu, Z X C đạo cụ); điện thoại chạm nửa trái để đi, nút chiêu ở nửa phải.
 - **Âm thanh:** tiếng chiêu, trúng đòn, đạo cụ, thắng/thua tổng hợp bằng WebAudio (`client/src/game/sound.ts`); có **nhạc nền** lặp lại (giai điệu + nốt trầm) tự phát sau lần chạm đầu tiên, mỗi màn một bản riêng: **sảnh** nhẹ chậm, **sân đấu** nhanh dồn dập, **đánh quái** lạ mắt. Góc dưới giữa có nút 🔊 để tắt/bật và **thanh trượt âm lượng** 0–100%; cả hai lựa chọn lưu trên máy (`sd4n_mute_v1`, `sd4n_vol_v1`).
 
 - **8 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**

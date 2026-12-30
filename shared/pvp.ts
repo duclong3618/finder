@@ -25,11 +25,17 @@ export const PVP_SPAWN: readonly { x: number; y: number; aim: number }[] = [
 /** Số ghế tối đa trong phòng (1v1 = 2 ghế, 2v2 / hỗn chiến = 4 ghế). */
 export const MAX_SEATS = 4;
 
-/** Chế độ phòng: 'team' = đấu đội (1v1, 2v2), 'ffa' = hỗn chiến mỗi người một phe. */
-export type GameMode = 'team' | 'ffa';
+/** Chế độ phòng: 'team' = đấu đội (1v1, 2v2), 'ffa' = hỗn chiến mỗi người một phe, 'survival' = hỗn chiến sinh tồn (có bão sát thương). */
+export type GameMode = 'team' | 'ffa' | 'survival';
 
 export function normalizeMode(raw: unknown): GameMode {
-  return raw === 'ffa' ? 'ffa' : 'team';
+  if (raw === 'ffa' || raw === 'survival') return raw;
+  return 'team';
+}
+
+/** Chế độ mỗi người một phe (hỗn chiến và sinh tồn). */
+export function isSoloMode(mode: GameMode): boolean {
+  return mode === 'ffa' || mode === 'survival';
 }
 
 /**
@@ -37,7 +43,7 @@ export function normalizeMode(raw: unknown): GameMode {
  * hỗn chiến thì mỗi ghế là một phe riêng (0..3).
  */
 export function teamOfSeat(seat: number, mode: GameMode = 'team'): number {
-  return mode === 'ffa' ? seat : seat % 2;
+  return isSoloMode(mode) ? seat : seat % 2;
 }
 
 /** Sau khi ra chiêu trong bụi, người chơi hiện hình bao lâu (giây). */

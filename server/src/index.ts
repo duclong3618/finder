@@ -7,7 +7,16 @@ import { DuelRoom } from './DuelRoom';
 import { findRoomIdByCode } from './registry';
 import { normalizeCode } from '../../shared/pvp';
 import { rewardFor } from '../../shared/items';
-import { buyItemFor, createProfile, creditReward, forgeFor, getProfile, type ProfileActionError } from './profiles';
+import {
+  buyItemFor,
+  createProfile,
+  creditCoins,
+  creditReward,
+  forgeFor,
+  getProfile,
+  leaderboard,
+  type ProfileActionError,
+} from './profiles';
 
 function actionStatus(err: ProfileActionError): number {
   if (err === 'not_found') return 404;
@@ -91,6 +100,22 @@ function setupRoutes(app: express.Application): void {
       return;
     }
     res.json({ profile: out.profile, reward, leveledUp: out.leveledUp, levelAfter: out.levelAfter });
+  });
+
+  // Cộng xu thưởng nhiệm vụ hằng ngày (máy khách tự theo dõi nhiệm vụ, máy chủ chỉ cộng xu).
+  app.post('/api/profile/coins', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown; amount?: unknown };
+    const out = creditCoins(body.token, body.amount);
+    if ('error' in out) {
+      res.status(actionStatus(out.error)).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  // Bảng xếp hạng điểm online.
+  app.get('/api/rank', (_req, res) => {
+    res.json({ top: leaderboard() });
   });
 
   // Tra mã phòng 5 ký tự -> roomId để vào phòng bằng mã / link / QR.

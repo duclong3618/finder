@@ -62,7 +62,63 @@ function persist(): void {
 }
 
 function clone(p: ProfileData): ProfileData {
-  return { xp: p.xp, coins: p.coins, items: { ...p.items }, enchant: p.enchant ? { ...p.enchant } : null };
+  return {
+    xp: p.xp,
+    coins: p.coins,
+    items: { ...p.items },
+    enchant: p.enchant ? { ...p.enchant } : null,
+    rp: p.rp,
+    name: p.name,
+  };
+}
+
+/** Lưu tên hiển thị của người chơi (dùng cho bảng xếp hạng). */
+export function setProfileName(token: unknown, name: unknown): void {
+  if (!isValidToken(token) || typeof name !== 'string') return;
+  const p = store()[token];
+  if (!p) return;
+  const clean = name.trim().slice(0, 16);
+  if (!clean || p.name === clean) return;
+  p.name = clean;
+  persist();
+}
+
+/** Cộng/trừ điểm xếp hạng online, không để âm. */
+export function addRankPoints(token: unknown, delta: number): void {
+  if (!isValidToken(token) || !Number.isFinite(delta)) return;
+  const p = store()[token];
+  if (!p) return;
+  p.rp = Math.max(0, Math.min(999999, p.rp + Math.round(delta)));
+  persist();
+}
+
+/** Cộng xu (thưởng nhiệm vụ hằng ngày), kẹp theo giới hạn hồ sơ. */
+export function creditCoins(
+  token: unknown,
+  amount: unknown,
+): { profile: ProfileData } | { error: ProfileActionError } {
+  if (!isValidToken(token)) return { error: 'not_found' };
+  const p = store()[token];
+  if (!p) return { error: 'not_found' };
+  const n = Math.floor(Number(amount));
+  if (!Number.isFinite(n) || n <= 0 || n > 200) return { error: 'bad_item' };
+  p.coins = Math.min(999999, p.coins + n);
+  persist();
+  return { profile: clone(p) };
+}
+
+/** Bảng xếp hạng online: 10 người có điểm cao nhất. */
+export function leaderboard(): { name: string; rp: number; level: number; id: string }[] {
+  return Object.entries(store())
+    .filter(([, p]) => p.rp > 0)
+    .sort((a, b) => b[1].rp - a[1].rp)
+    .slice(0, 10)
+    .map(([token, p]) => ({
+      name: p.name || `Người chơi ${token.slice(0, 4)}`,
+      rp: p.rp,
+      level: levelFromXp(p.xp).level,
+      id: token.slice(0, 4),
+    }));
 }
 
 export function isValidToken(raw: unknown): raw is string {

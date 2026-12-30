@@ -12,6 +12,7 @@ import {
   normalizeKind,
   skillEffectOf,
   skillKit,
+  weaponStats,
   type InkEffect,
   type SkillDef,
   type WeaponKind,
@@ -70,13 +71,20 @@ import { captureFlySource, type FlySource } from './game/weaponFly';
 import { OnlineSession } from './net/online';
 import {
   buyItemOnServer,
+  claimCoinsOnServer,
+  fetchRank,
   fetchServerProfile,
   forgeOnServer,
   loadToken,
   offlineRewardOnServer,
+  type RankRow,
 } from './net/profileApi';
 import { DrawEditor, type DrawState } from './ui/drawEditor';
 import { setMusic, sfx } from './game/sound';
+import { renderQuests, takeClaimable, trackQuest } from './quests';
+import { hasReplay, ReplayScene } from './game/replay';
+import { LocalDuelScene } from './game/LocalDuelScene';
+import { HERO_COLORS, getHeroColorId, getHeroTint, setHeroColorId } from './game/customize';
 
 const STORAGE_KEY = 'sd4n_weapon_v1';
 const EFFECT_KEY = 'sd4n_effect_v1';
@@ -140,6 +148,8 @@ function applyServerProfile(next: Profile): void {
   profile.coins = next.coins;
   profile.items = { ...next.items };
   profile.enchant = next.enchant ? { ...next.enchant } : null;
+  profile.rp = next.rp ?? 0;
+  profile.name = next.name ?? '';
   saveProfile(profile);
 }
 
@@ -169,7 +179,31 @@ function refreshProfileBar(): void {
     `<span class="lv">Lv.${lv.level}</span>` +
     `<span>${lv.level >= 10 ? 'Cấp tối đa' : `${lv.into}/${lv.need} XP`}</span>` +
     `<b>${profile.coins} xu</b>` +
+    `<span>🏆 ${profile.rp ?? 0} RP</span>` +
     `<span>${ITEM_IDS.map((id) => `${ITEM_INFO[id].icon} ${profile.items[id]}`).join(' · ')}</span>`;
+}
+
+/** Xu thưởng nhiệm vụ hằng ngày: tự nhận nhiệm vụ nào đã xong. */
+function refreshQuests(): void {
+  const el = document.getElementById('daily-quests');
+  if (el) renderQuests(el);
+  const { coins } = takeClaimable();
+  if (coins <= 0) return;
+  profile.coins += coins;
+  saveProfile(profile);
+  refreshProfileBar();
+  showToast(`Nhiệm vụ xong! +${coins} xu`);
+  if (serverProfile) {
+    void claimCoinsOnServer(coins)
+      .then((next) => {
+        applyServerProfile(next);
+        refreshProfileBar();
+      })
+      .catch(() => {
+        /* máy chủ lỗi: giữ phần thưởng tạm trên máy */
+      });
+  }
+  if (el) renderQuests(el);
 }
 
 function renderShop(): void {
@@ -270,6 +304,74 @@ function renderShop(): void {
   ebtn.addEventListener('click', () => startForge(ebtn, ecard, ecur));
   ecard.append(eic, eh, ecur, etag, edesc, ebtn);
   grid.appendChild(ecard);
+
+  // Đổi màu áo nhân vật
+  const ccard = document.createElement('div');
+  ccard.className = 'item-card';
+  const cich = document.createElement('div');
+  cich.className = 'ic';
+  cich.textContent = '🎨';
+  const ch = document.createElement('h3');
+  ch.textContent = 'Màu áo';
+  const cdesc = document.createElement('div');
+  cdesc.className = 'desc';
+  cdesc.textContent = 'Chọn màu áo cho nhân vật. Miễn phí, áp dụng cho sân offline lẫn Đánh quái.';
+  const crow = document.createElement('div');
+  crow.className = 'brush-row';
+  const curColor = getHeroColorId();
+  for (const c of HERO_COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (c.id === curColor ? ' active' : '');
+    b.textContent = c.name;
+    b.style.borderColor = c.swatch;
+    b.addEventListener('click', () => {
+      setHeroColorId(c.id);
+      showToast(`Đã đổi màu áo: ${c.name}`);
+      renderShop();
+    });
+    crow.appendChild(b);
+  }
+  ccard.append(cich, ch, cdesc, crow);
+  grid.appendChild(ccard);
+
+  // Bảng xếp hạng online
+  const rcard = document.createElement('div');
+  rcard.className = 'item-card';
+  const ric = document.createElement('div');
+  ric.className = 'ic';
+  ric.textContent = '🏆';
+  const rh = document.createElement('h3');
+  rh.textContent = 'Xếp hạng online';
+  const rline = document.createElement('div');
+  rline.className = 'owned';
+  rline.textContent = `Điểm của bạn: ${profile.rp ?? 0} RP`;
+  const rlist = document.createElement('div');
+  rlist.className = 'desc';
+  rlist.textContent = 'Đang tải bảng xếp hạng…';
+  const rnote = document.createElement('div');
+  rnote.className = 'key-tag';
+  rnote.textContent = 'Thắng online +25 RP · hòa +10 RP · thua -10 RP (không âm).';
+  rcard.append(ric, rh, rline, rlist, rnote);
+  grid.appendChild(rcard);
+  void fillRankList(rlist, rcard);
+}
+
+/** Điền top 10 người chơi có điểm cao nhất từ máy chủ. */
+async function fillRankList(el: HTMLElement, card: HTMLElement): Promise<void> {
+  let top: RankRow[] = [];
+  try {
+    top = await fetchRank();
+  } catch {
+    el.textContent = 'Không lấy được bảng xếp hạng (máy chủ không phản hồi).';
+    return;
+  }
+  if (!card.isConnected) return;
+  el.textContent =
+    top.length === 0
+      ? 'Chưa ai có điểm. Hãy thắng một trận online để lên bảng.'
+      : top.map((r, i) => `${i + 1}. ${r.name} · ${r.rp} RP · Lv.${r.level}`).join('\n');
+  el.style.whiteSpace = 'pre-line';
 }
 
 // Bấm rèn: trừ xu và quay kết quả ngay, nhưng giữ kín một nhịp rồi mới lộ.
@@ -311,6 +413,8 @@ async function startForge(btn: HTMLButtonElement, card: HTMLElement, line: HTMLE
     return;
   }
 
+  trackQuest('forge');
+  refreshQuests();
   window.clearTimeout(forgeTimer);
   forgeTimer = window.setTimeout(() => {
     forgeBusy = false;
@@ -747,14 +851,16 @@ function showResult(r: ArenaResult): void {
 }
 
 /** Cộng thưởng trận offline: máy chủ tính khi có hồ sơ máy chủ, không thì cộng trên máy. */
-async function grantOfflineReward(): Promise<void> {
-  const el = $('result-reward');
+async function grantOfflineReward(target?: HTMLElement): Promise<void> {
+  const el = target ?? $('result-reward');
   if (serverProfile) {
     try {
       const res = await offlineRewardOnServer('win');
       applyServerProfile(res.profile);
       refreshProfileBar();
       playRewardFx(el, { xp: res.reward.xp, coins: res.reward.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
+      trackQuest('offlineWin');
+      refreshQuests();
       return;
     } catch {
       /* mất kết nối giữa chừng: cộng tạm trên máy */
@@ -764,6 +870,8 @@ async function grantOfflineReward(): Promise<void> {
   const res = addReward(profile, rew);
   refreshProfileBar();
   playRewardFx(el, { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter });
+  trackQuest('offlineWin');
+  refreshQuests();
 }
 
 function newGame(): Phaser.Game {
@@ -890,6 +998,10 @@ function showPvpEnd(e: EndMsg): void {
       reward = { xp: rew.xp, coins: rew.coins, leveledUp: res.leveledUp, levelAfter: res.levelAfter };
     }
     refreshProfileBar();
+    if (outcome === 'win') {
+      trackQuest('onlineWin');
+      refreshQuests();
+    }
   }
   $('pvp-result-line').textContent = line;
   setResultSlide(
@@ -1056,10 +1168,11 @@ function renderRoom(): void {
   const host = $('room-players');
   host.innerHTML = '';
   const mode = lobby.mode ?? 'team';
+  const soloMode = mode !== 'team';
   const teamNameOf = (seat: number): string =>
-    mode === 'ffa' ? `Người ${seat + 1}` : teamOfSeat(seat) === 0 ? 'Đội Xanh' : 'Đội Đỏ';
+    soloMode ? `Người ${seat + 1}` : teamOfSeat(seat) === 0 ? 'Đội Xanh' : 'Đội Đỏ';
   const teamClassOf = (seat: number): string =>
-    mode === 'ffa' ? `p${seat % 4}` : teamOfSeat(seat) === 0 ? 'team0' : 'team1';
+    soloMode ? `p${seat % 4}` : teamOfSeat(seat) === 0 ? 'team0' : 'team1';
   for (const seat of [0, 1, 2, 3]) {
     const p = lobby.players.find((x) => x.seat === seat) ?? null;
     const slot = document.createElement('div');
@@ -1067,10 +1180,9 @@ function renderRoom(): void {
     const teamName = teamNameOf(seat);
     if (!p) {
       slot.classList.add('empty');
-      const need =
-        mode === 'ffa'
-          ? 'Hỗn chiến nhận 2–4 người, ai còn sống cuối cùng thắng.'
-          : 'Đủ 2 người (1v1) hoặc 4 người (2v2) là đấu được.';
+      const need = soloMode
+        ? 'Hỗn chiến / sinh tồn nhận 2–4 người, ai còn sống cuối cùng thắng.'
+        : 'Đủ 2 người (1v1) hoặc 4 người (2v2) là đấu được.';
       slot.innerHTML = `<div class="slot-empty">${teamName} · chỗ trống<br /><span>Người thứ ${seat + 1}. ${need}</span></div>`;
     } else {
       const isMe = p.id === session.sessionId;
@@ -1144,7 +1256,7 @@ function renderRoom(): void {
   const startBtn = buttonEl('btn-room-start');
   startBtn.style.display = isHost ? '' : 'none';
   const total = lobby.players.length;
-  const countOk = mode === 'ffa' ? total >= 2 && total <= 4 : others.length === 1 || others.length === 3;
+  const countOk = soloMode ? total >= 2 && total <= 4 : others.length === 1 || others.length === 3;
   const allReady =
     !!me?.weapon &&
     !!me.ready &&
@@ -1155,10 +1267,9 @@ function renderRoom(): void {
   let status = '';
   if (lobby.phase === 'ended') status = 'Trận đấu đã kết thúc.';
   else if (others.length === 0)
-    status =
-      mode === 'ffa'
-        ? 'Đang chờ bạn bè vào phòng… Hỗn chiến nhận 2–4 người, mỗi người một phe.'
-        : 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ. Đấu được 1v1 (2 người) hoặc 2v2 (4 người).';
+    status = soloMode
+      ? 'Đang chờ bạn bè vào phòng… Hỗn chiến / sinh tồn nhận 2–4 người, mỗi người một phe.'
+      : 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ. Đấu được 1v1 (2 người) hoặc 2v2 (4 người).';
   else if (others.length === 2 && mode === 'team') status = 'Có 3 người. Cần thêm 1 người nữa để đấu 2v2 (hoặc chủ phòng đổi sang Hỗn chiến).';
   else if (others.some((o) => !o.connected)) status = 'Có người đang mất kết nối, chờ chút…';
   else if (!me?.weapon || others.some((o) => !o.weapon)) status = 'Mỗi người cần vẽ vũ khí trước khi đấu.';
@@ -1180,6 +1291,7 @@ function renderRoom(): void {
 const ROOM_MODES: readonly { id: GameMode; label: string }[] = [
   { id: 'team', label: '🤝 Đấu đội (1v1 / 2v2)' },
   { id: 'ffa', label: '⚔ Hỗn chiến (mỗi người một phe)' },
+  { id: 'survival', label: '🌪 Sinh tồn (bão sát thương)' },
 ];
 
 function renderModePicker(): void {
@@ -1202,10 +1314,12 @@ function renderModePicker(): void {
   const note = document.createElement('p');
   note.className = 'hint center map-note';
   note.textContent = isHost
-    ? current === 'ffa'
-      ? 'Hỗn chiến: 2–4 người, mỗi người một phe, ai còn sống cuối cùng thắng (hết giờ thì ai nhiều máu nhất thắng).'
-      : 'Đấu đội: 2 người là 1v1, 4 người là 2v2 (ghế chẵn đội Xanh, ghế lẻ đội Đỏ).'
-    : 'Chủ phòng chọn chế độ: đấu đội hoặc hỗn chiến.';
+    ? current === 'survival'
+      ? 'Sinh tồn: 2–4 người, mỗi người một phe. Sau 8 giây, cứ 3,5 giây bão giáng ngẫu nhiên 8% máu tối đa vào một người còn sống. Ai sống cuối cùng thắng.'
+      : current === 'ffa'
+        ? 'Hỗn chiến: 2–4 người, mỗi người một phe, ai còn sống cuối cùng thắng (hết giờ thì ai nhiều máu nhất thắng).'
+        : 'Đấu đội: 2 người là 1v1, 4 người là 2v2 (ghế chẵn đội Xanh, ghế lẻ đội Đỏ).'
+    : 'Chủ phòng chọn chế độ: đấu đội, hỗn chiến hoặc sinh tồn.';
   host.appendChild(note);
 }
 
@@ -1511,6 +1625,90 @@ renderKindPicker();
 renderMapPickers();
 editor.setKind(selectedKind);
 refreshProfileBar();
+refreshQuests();
+
+/* ---------- Nút thêm ở sảnh: 2 người cùng máy + xem lại trận online ---------- */
+
+/** Mở một màn chơi phụ dạng lớp phủ toàn màn hình (có nút ✕ để đóng). */
+function openOverlayGame(scenes: Phaser.Types.Scenes.SceneType[]): void {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;inset:0;z-index:999;background:#12101f;touch-action:none';
+  document.body.appendChild(host);
+  document.body.classList.add('in-battle');
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: host,
+    width: 480,
+    height: 270,
+    pixelArt: true,
+    roundPixels: true,
+    audio: { noAudio: true },
+    input: { activePointers: 4 },
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    scene: scenes,
+  });
+  const close = document.createElement('button');
+  close.textContent = '✕';
+  close.className = 'btn small';
+  close.style.cssText =
+    'position:absolute;top:max(8px, env(safe-area-inset-top));left:max(8px, env(safe-area-inset-left));min-width:40px;min-height:40px;z-index:5';
+  close.onclick = () => {
+    game.destroy(true);
+    host.remove();
+    document.body.classList.remove('in-battle');
+    setMusic('lobby');
+  };
+  host.appendChild(close);
+}
+
+const lobbyActions = document.querySelector('.lobby-actions');
+if (lobbyActions) {
+  // Chế độ 3D đứng đầu sảnh, tách riêng; chỉ tải Three.js khi bấm.
+  const btn3d = document.createElement('button');
+  btn3d.className = 'btn primary big';
+  btn3d.textContent = '🧊 Chơi chế độ 3D';
+  btn3d.addEventListener('click', () => {
+    const exp = editor.exportWeapon();
+    const wStats = applyEnchant(exp?.stats ?? weaponStats(40, 0.5, selectedKind), profile.enchant);
+    const weapon = {
+      kind: exp?.kind ?? selectedKind,
+      stats: wStats,
+      color: exp?.color ?? 0xcfd8ea,
+      lengthPx: exp?.lengthPx ?? 40,
+      canvas: exp?.canvas ?? null,
+    };
+    void import('./game/threeTest').then((m) =>
+      m.start3DTest({
+        weapon,
+        level: profileLevel(profile),
+        mapId: selectedMap,
+        onWin: (el) => {
+          void grantOfflineReward(el);
+        },
+      }),
+    );
+  });
+  lobbyActions.prepend(btn3d);
+
+  const btnLocal = document.createElement('button');
+  btnLocal.className = 'btn big';
+  btnLocal.textContent = '👥 2 người cùng máy';
+  btnLocal.addEventListener('click', () => openOverlayGame([LocalDuelScene]));
+  lobbyActions.appendChild(btnLocal);
+
+  const btnReplay = document.createElement('button');
+  btnReplay.className = 'btn big';
+  btnReplay.textContent = '🎬 Xem lại trận online';
+  btnReplay.addEventListener('click', () => {
+    if (!hasReplay()) {
+      showToast('Chưa có trận online nào để xem lại.');
+      return;
+    }
+    openOverlayGame([ReplayScene]);
+  });
+  lobbyActions.appendChild(btnReplay);
+
+}
 
 /* ---------- Khởi động: nạp bản vẽ, tên, link mời ---------- */
 

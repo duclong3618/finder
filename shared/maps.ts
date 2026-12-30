@@ -1,7 +1,7 @@
 // Bản đồ sân đấu, vật cản (cây/đá/tinh thạch/tường) và luật va chạm dùng chung cho offline + online.
 import { clamp } from './weapon';
 
-export type MapId = 'arena' | 'forest' | 'lava' | 'ruins' | 'maze';
+export type MapId = 'arena' | 'forest' | 'lava' | 'ruins' | 'maze' | 'ice' | 'volcano';
 export type PropKind = 'tree' | 'rock' | 'crystal';
 export type WallTone = 'stone' | 'wood' | 'lava';
 
@@ -143,6 +143,46 @@ export const MAP_LIST: readonly GameMapDef[] = [
       { x: 520, y: 240, r: 34 },
       { x: 320, y: 150, r: 32 },
       { x: 390, y: 300, r: 30 },
+    ],
+  },
+  {
+    id: 'ice',
+    name: 'Hang Băng',
+    icon: '❄',
+    blurb: 'Tinh thạch băng và đá trơn hai bên, tuyết rơi suốt trận.',
+    glow: 0x9be7ff,
+    obstacles: [
+      { kind: 'crystal', x: 320, y: 100, r: 24 },
+      { kind: 'crystal', x: 320, y: 264, r: 24 },
+      { kind: 'rock', x: 160, y: 118, r: 15 },
+      { kind: 'rock', x: 480, y: 282, r: 15 },
+      { kind: 'wall', x: 150, y: 278, w: 92, h: 22, tone: 'stone' },
+      { kind: 'wall', x: 490, y: 112, w: 92, h: 22, tone: 'stone' },
+    ],
+    bushes: [
+      { x: 230, y: 176, r: 36 },
+      { x: 410, y: 226, r: 36 },
+      { x: 320, y: 300, r: 30 },
+    ],
+  },
+  {
+    id: 'volcano',
+    name: 'Núi Lửa',
+    icon: '🌋',
+    blurb: 'Tường dung nham, tinh thạch lửa và tro nóng bốc lên.',
+    glow: 0xff6a3a,
+    obstacles: [
+      { kind: 'crystal', x: 230, y: 112, r: 22 },
+      { kind: 'crystal', x: 410, y: 270, r: 22 },
+      { kind: 'rock', x: 470, y: 132, r: 15 },
+      { kind: 'rock', x: 170, y: 276, r: 15 },
+      { kind: 'wall', x: 320, y: 104, w: 110, h: 22, tone: 'lava' },
+      { kind: 'wall', x: 320, y: 286, w: 110, h: 22, tone: 'lava' },
+    ],
+    bushes: [
+      { x: 250, y: 196, r: 36 },
+      { x: 390, y: 190, r: 36 },
+      { x: 130, y: 130, r: 30 },
     ],
   },
 ];

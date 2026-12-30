@@ -18,6 +18,8 @@ import { buildMap, ring, slash, burst, trail } from './vfx';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
 import { weaponPose, type WeaponAnim } from './weaponAnim';
+import { Pet } from './pet';
+import { applyHeroTint } from './customize';
 
 type Kind = 'arc' | 'shot' | 'dash' | 'area';
 interface Skill { name: string; kind: Kind; dmg: number; r: number; cd: number; color: number; n?: number }
@@ -102,6 +104,7 @@ class Adventure extends Phaser.Scene {
   private kills = 0;
   private dir = { x: 1, y: 0 };
   private atk: { t: number; dur: number; anim: WeaponAnim; base: number } | null = null;
+  private pet: Pet | null = null;
   private joy = { id: -1, x: JOY.x, y: JOY.y, dx: 0, dy: 0 };
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
@@ -144,8 +147,10 @@ class Adventure extends Phaser.Scene {
     wctx.fillRect(1, 1, 6, 6);
     for (const [id, m] of Object.entries(MOBS)) makePixelTexture(this, id, m.rows, { g: m.c, k: '#141022' });
     this.hero = this.add.image(240, 140, 'adv-hero').setScale(2.4).setDepth(5);
+    applyHeroTint(this.hero);
     this.held = this.add.image(252, 140, 'adv-weapon').setScale(1.8).setDepth(6);
     this.atk = null;
+    this.pet = new Pet(this, 226, 148);
     this.hp = c.hp;
     this.hud = this.text(240, 12, '');
     this.add.circle(JOY.x, JOY.y, JOY.r, 0xffffff, 0.08).setStrokeStyle(1.2, 0xffffff, 0.22).setDepth(15);
@@ -298,6 +303,7 @@ class Adventure extends Phaser.Scene {
       }
     }
     this.held.setPosition(heldX, heldY).setFlipX(h.flipX).setAngle((heldRot * 180) / Math.PI).setScale(heldScale);
+    this.pet?.update(h.x, h.y, dt, h.flipX ? 16 : -16, 12);
     [K.J, K.K, K.L, K.U].forEach((key, i) => key.isDown && this.cast(i));
     this.cds = this.cds.map((v, i) => {
       const n = Math.max(0, v - ms);

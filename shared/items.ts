@@ -201,10 +201,19 @@ export interface ProfileData {
   coins: number;
   items: ItemCounts;
   enchant: Enchant | null;
+  /** Điểm xếp hạng online (thắng +25, hòa +10, thua -10, không dưới 0). */
+  rp: number;
+  /** Tên hiển thị trên bảng xếp hạng (có thể rỗng). */
+  name: string;
 }
 
 export function defaultProfileData(): ProfileData {
-  return { xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null };
+  return { xp: 0, coins: 70, items: { dodge: 1, hide: 1, potion: 1 }, enchant: null, rp: 0, name: '' };
+}
+
+/** Điểm xếp hạng cộng/trừ sau trận online. */
+export function rpDelta(outcome: MatchOutcome): number {
+  return outcome === 'win' ? 25 : outcome === 'draw' ? 10 : -10;
 }
 
 function clampInt(value: unknown, lo: number, hi: number): number {
@@ -222,6 +231,8 @@ export function normalizeProfileData(raw: unknown): ProfileData {
     coins: clampInt(o.coins, 0, MAX_COINS),
     items: normalizeItemCounts(o.items),
     enchant: normalizeEnchant(o.enchant),
+    rp: clampInt(o.rp, 0, 999999),
+    name: typeof o.name === 'string' ? o.name.slice(0, 16) : '',
   };
 }
 

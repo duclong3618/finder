@@ -2,7 +2,8 @@
 export type Sfx =
   | 'slash' | 'thrust' | 'spin' | 'slam' | 'shot' | 'fireball' | 'frost' | 'meteor' | 'rain' | 'hit'
   | 'ultHit' | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose'
-  | 'count' | 'whoosh' | 'boom' | 'levelup' | 'forge' | 'forgeCommon' | 'forgeRare' | 'forgeEpic';
+  | 'count' | 'whoosh' | 'boom' | 'levelup' | 'forge' | 'forgeCommon' | 'forgeRare' | 'forgeEpic'
+  | 'step' | 'dash' | 'heavy';
 
 const KEY = 'sd4n_mute_v1';
 const VOL_KEY = 'sd4n_vol_v1';
@@ -308,6 +309,22 @@ const SOUNDS: Record<Sfx, () => void> = {
   forgeEpic: () => {
     tone('sine', 130, 42, 0.42, 0.8);
     [523, 659, 784, 1047, 1568].forEach((f, i) => tone('square', f, f, 0.2, 0.22, 0.14 + i * 0.075));
+  },
+  // Tiếng bước chân nhẹ khi đi lại.
+  step: () => {
+    noise(520, 220, 0.045, 0.22);
+    tone('sine', 120, 70, 0.04, 0.14);
+  },
+  // Tiếng gió lướt khi lao người / lộn né.
+  dash: () => {
+    noise(700, 2600, 0.16, 0.5);
+    noise(2000, 500, 0.14, 0.28, 0.07);
+  },
+  // Tiếng trúng đòn nặng (chiêu cuối, rìu, búa).
+  heavy: () => {
+    tone('sine', 150, 40, 0.24, 0.85);
+    noise(900, 160, 0.2, 0.6);
+    tone('square', 90, 60, 0.12, 0.25, 0.02);
   },
 };
 

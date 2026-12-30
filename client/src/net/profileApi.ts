@@ -75,3 +75,29 @@ export interface OfflineRewardResult {
 export async function offlineRewardOnServer(outcome: MatchOutcome): Promise<OfflineRewardResult> {
   return post<OfflineRewardResult>('/api/profile/reward', { token: loadToken(), outcome });
 }
+
+/** Cộng xu thưởng nhiệm vụ hằng ngày trên máy chủ. */
+export async function claimCoinsOnServer(amount: number): Promise<ProfileData> {
+  const data = await post<{ profile: ProfileData }>('/api/profile/coins', { token: loadToken(), amount });
+  return data.profile;
+}
+
+export interface RankRow {
+  name: string;
+  rp: number;
+  level: number;
+  id: string;
+}
+
+/** Lấy bảng xếp hạng online (top 10). */
+export async function fetchRank(): Promise<RankRow[]> {
+  let res: Response;
+  try {
+    res = await fetch(`${SERVER_URL}/api/rank`);
+  } catch {
+    throw new Error('offline');
+  }
+  if (!res.ok) throw new Error(`http_${res.status}`);
+  const data = (await res.json()) as { top?: RankRow[] };
+  return Array.isArray(data.top) ? data.top : [];
+}

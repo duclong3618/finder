@@ -77,6 +77,9 @@ import { UltShow } from './ultShow';
 import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
 import { weaponPose, type WeaponAnim } from './weaponAnim';
+import { Pet } from './pet';
+import { addWeather } from './weather';
+import { applyHeroTint } from './customize';
 import { WeaponFly, type FlySource } from './weaponFly';
 
 export interface WeaponPayload {
@@ -217,6 +220,8 @@ export class ArenaScene extends Phaser.Scene {
   private swing: { t: number; dur: number; base: number; anim: WeaponAnim } | null = null;
   private lunge = { t: 0, dur: 0.12 };
   private spin = { t: 0, base: 0 };
+  private pet: Pet | null = null;
+  private stepT = 0;
   private dash = { t: 0, dur: 0, dirX: 1, dirY: 0, speed: 0, dmg: 0, kb: 0, halfWidth: 0, hit: true, ult: false };
   private arrows: LiveArrow[] = [];
   private rains: PendingRain[] = [];
@@ -348,6 +353,9 @@ export class ArenaScene extends Phaser.Scene {
 
     this.buildHud();
     this.bindInput();
+    applyHeroTint(this.body);
+    addWeather(this, this.mapId);
+    this.pet = new Pet(this, this.player.x, this.player.y);
 
     this.cameras.main.startFollow(this.playerC, true, 0.15, 0.15);
   }
@@ -637,6 +645,16 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     this.updateVisuals(dt);
+    this.pet?.update(this.player.x, this.player.y, dt);
+    if (!this.ended && this.walkFrame && this.dash.t <= 0) {
+      this.stepT -= dt;
+      if (this.stepT <= 0) {
+        this.stepT = 0.26;
+        sfx('step');
+      }
+    } else {
+      this.stepT = 0;
+    }
     this.updateHud();
   }
 
@@ -810,6 +828,7 @@ export class ArenaScene extends Phaser.Scene {
       }
       if (ult) this.cameras.main.shake(150, 0.01);
     } else if (def.id === 'dash') {
+      sfx('dash');
       const dist = def.reach(s);
       const sign = def.backward ? -1 : 1;
       const speed = dist / 0.14;
@@ -1093,6 +1112,7 @@ export class ArenaScene extends Phaser.Scene {
   /* ---------- Sát thương ---------- */
 
   private hitDummy(dmg: number, angle: number, kb: number, ult = false): void {
+    if (ult || this.weapon.kind === 'axe' || this.weapon.kind === 'mace') sfx('heavy');
     const d = this.dummy;
     if (!d.alive || this.ended) return;
     const amount = Math.max(1, Math.round(dmg));
