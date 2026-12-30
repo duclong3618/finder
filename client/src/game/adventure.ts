@@ -13,7 +13,7 @@ import {
   skillLabel,
 } from './touch';
 import { addRun } from './rank';
-import { sfx } from './sound';
+import { setMusic, sfx } from './sound';
 import { buildMap, ring, slash, burst, trail } from './vfx';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
@@ -110,6 +110,7 @@ class Adventure extends Phaser.Scene {
   }
 
   create(): void {
+    setMusic('adventure');
     buildMap(this);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,J,K,L,U') as Record<string, Phaser.Input.Keyboard.Key>;
     this.text(240, 50, 'CHỌN CHỨC NGHIỆP & VŨ KHÍ', 14);
@@ -342,6 +343,7 @@ btn.onclick = () => {
     game.destroy(true);
     host.remove();
     document.body.classList.remove('in-battle');
+    setMusic('lobby');
   };
   host.appendChild(close);
 };

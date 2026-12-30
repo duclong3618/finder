@@ -34,6 +34,8 @@ import {
   BUSH_EXPOSE_SEC,
   MAX_SEATS,
   teamOfSeat,
+  normalizeMode,
+  type GameMode,
   distToSegment,
   hitCone,
   nextAim,
@@ -174,7 +176,8 @@ function round(v: number, step: number): number {
 }
 
 /**
- * Phòng đấu: 1v1 (2 người) hoặc 2v2 (4 người). Ghế chẵn = đội Xanh, ghế lẻ = đội Đỏ.
+ * Phòng đấu: 1v1 (2 người), 2v2 (4 người) hoặc hỗn chiến (2–4 người, mỗi người một phe).
+ * Chế độ đội: ghế chẵn = đội Xanh, ghế lẻ = đội Đỏ. Chế độ hỗn chiến: mỗi ghế là một phe.
  * Máy chủ quyết định vị trí, sát thương và hồi chiêu; máy người chơi chỉ gửi thao tác.
  */
 export class DuelRoom extends Room {
@@ -182,6 +185,8 @@ export class DuelRoom extends Room {
   private hostId = '';
   private phase: Phase = 'lobby';
   private mapId: MapId = DEFAULT_MAP_ID;
+  /** Chế độ trận: đấu đội (1v1 / 2v2) hoặc hỗn chiến mỗi người một phe (chủ phòng chọn). */
+  private mode: GameMode = 'team';
   private players = new Map<string, RoomPlayer>();
   /** Theo ghế (0..MAX_SEATS-1). */
   private sim: (SimPlayer | null)[] = new Array(MAX_SEATS).fill(null);
@@ -289,14 +294,14 @@ export class DuelRoom extends Room {
     const rest = [...this.players.values()];
     if (this.hostId === client.sessionId) this.hostId = rest[0]?.id ?? '';
     if (this.phase === 'playing') {
-      const team = teamOfSeat(p.seat);
-      const mate = rest.find((x) => teamOfSeat(x.seat) === team) ?? null;
+      const team = this.teamOf(p.seat);
+      const mate = rest.find((x) => this.teamOf(x.seat) === team) ?? null;
       if (mate) {
         // 2v2: đồng đội còn ở lại thì trận tiếp tục.
         return;
       }
-      const winners = rest.filter((x) => teamOfSeat(x.seat) !== team);
-      this.endMatch(winners[0]?.id ?? null, winners.length ? teamOfSeat(winners[0].seat) : null, 'forfeit');
+      const winners = rest.filter((x) => this.teamOf(x.seat) !== team);
+      this.endMatch(winners[0]?.id ?? null, winners.length ? this.teamOf(winners[0].seat) : null, 'forfeit');
       return;
     }
     if (rest.length === 0) return;
@@ -363,11 +368,23 @@ export class DuelRoom extends Room {
       this.broadcastLobby();
     });
 
+    this.onMessage('mode', (client, msg: { mode?: unknown }) => {
+      if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
+      this.mode = normalizeMode(msg?.mode);
+      this.broadcastLobby();
+    });
+
     this.onMessage('start', (client) => {
       if (client.sessionId !== this.hostId || this.phase !== 'lobby') return;
       const list = [...this.players.values()];
-      if (list.length !== 2 && list.length !== 4) {
-        client.send('toast', { msg: 'Cần đủ 2 người (1v1) hoặc 4 người (2v2).' });
+      const okCount = this.mode === 'ffa' ? list.length >= 2 && list.length <= MAX_SEATS : list.length === 2 || list.length === 4;
+      if (!okCount) {
+        client.send('toast', {
+          msg:
+            this.mode === 'ffa'
+              ? 'Hỗn chiến cần 2–4 người.'
+              : 'Cần đủ 2 người (1v1) hoặc 4 người (2v2).',
+        });
         return;
       }
       if (list.some((p) => !p.connected)) {
@@ -462,7 +479,7 @@ export class DuelRoom extends Room {
             }
           : null,
       }));
-    return { code: this.code, hostId: this.hostId, phase: this.phase, mapId: this.mapId, players };
+    return { code: this.code, hostId: this.hostId, phase: this.phase, mapId: this.mapId, mode: this.mode, players };
   }
 
   private broadcastLobby(): void {
@@ -470,6 +487,47 @@ export class DuelRoom extends Room {
   }
 
   /* ---------- Trận đấu ---------- */
+
+  /** Phe của một ghế theo chế độ hiện tại (đấu đội: 0/1; hỗn chiến: số ghế). */
+  private teamOf(seat: number): number {
+    return teamOfSeat(seat, this.mode);
+  }
+
+  /** Danh sách mã phe có thể có trong trận. */
+  private teamIds(): number[] {
+    return this.mode === 'ffa' ? [0, 1, 2, 3] : [0, 1];
+  }
+
+  /** Các phe hiện còn người sống. */
+  private aliveTeams(): number[] {
+    return this.teamIds().filter((t) => this.teamAlive(t));
+  }
+
+  /** Đối thủ còn sống của một phe (khác phe). */
+  private aliveTeamPlayer(team: number): SimPlayer | null {
+    return this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && this.teamOf(q.seat) === team) ?? null;
+  }
+
+  /** Người thắng trận theo số máu còn lại (hòa thì null). */
+  private topTeamByHp(): number | null {
+    let best: number | null = null;
+    let bestHp = -1;
+    let tie = false;
+    for (const team of this.teamIds()) {
+      let hp = 0;
+      for (const q of this.sim) {
+        if (q && this.teamOf(q.seat) === team) hp += Math.max(0, q.hp);
+      }
+      if (hp > bestHp) {
+        bestHp = hp;
+        best = team;
+        tie = false;
+      } else if (hp === bestHp) {
+        tie = true;
+      }
+    }
+    return tie ? null : best;
+  }
 
   /** Đồng bộ cấp, túi đạo cụ và phù phép từ hồ sơ trên máy chủ (nếu người chơi có mã hồ sơ). */
   private syncProfile(p: RoomPlayer): void {
@@ -509,7 +567,7 @@ export class DuelRoom extends Room {
         items: { ...p.items },
       });
     }
-    return { players, matchTime: round(this.matchTime, 100), mapId: this.mapId };
+    return { players, matchTime: round(this.matchTime, 100), mapId: this.mapId, mode: this.mode };
   }
 
   private snapPayload(): SnapMsg {
@@ -588,10 +646,10 @@ export class DuelRoom extends Room {
     this.broadcast('snap', this.snapPayload());
   }
 
-  /** Các đối thủ còn sống của p (khác đội). */
+  /** Các đối thủ còn sống của p (khác phe). */
   private enemiesOf(p: SimPlayer): SimPlayer[] {
-    const team = teamOfSeat(p.seat);
-    return this.sim.filter((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) !== team);
+    const team = this.teamOf(p.seat);
+    return this.sim.filter((q): q is SimPlayer => !!q && q.hp > 0 && this.teamOf(q.seat) !== team);
   }
 
   /** Đối thủ gần nhất đang lộ diện (không ẩn mình, không núp bụi). */
@@ -823,19 +881,15 @@ export class DuelRoom extends Room {
 
   /** Đội còn người sống không. */
   private teamAlive(team: number): boolean {
-    return this.sim.some((q) => !!q && q.hp > 0 && teamOfSeat(q.seat) === team);
+    return this.sim.some((q) => !!q && q.hp > 0 && this.teamOf(q.seat) === team);
   }
 
   private checkKo(): void {
     if (this.phase !== 'playing') return;
-    const aliveTeams: number[] = [];
-    for (const team of [0, 1]) if (this.teamAlive(team)) aliveTeams.push(team);
+    const aliveTeams = this.aliveTeams();
     if (aliveTeams.length >= 2) return;
     const winnerTeam = aliveTeams.length === 1 ? aliveTeams[0] : null;
-    const winner =
-      winnerTeam === null
-        ? null
-        : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+    const winner = winnerTeam === null ? null : this.aliveTeamPlayer(winnerTeam);
     this.endMatch(winner ? winner.id : null, winnerTeam, 'ko');
   }
 
@@ -869,7 +923,7 @@ export class DuelRoom extends Room {
           deductItems(p.token, used);
         }
         const outcome: MatchOutcome =
-          winnerTeam !== null ? (teamOfSeat(p.seat) === winnerTeam ? 'win' : 'lose') : 'draw';
+          winnerTeam !== null ? (this.teamOf(p.seat) === winnerTeam ? 'win' : 'lose') : 'draw';
         const reward = rewardFor(outcome, true);
         const cred = creditReward(p.token, reward);
         if (cred) {
@@ -996,30 +1050,16 @@ export class DuelRoom extends Room {
 
     if (events.length) this.broadcast('ev', events);
 
-    const aliveTeams: number[] = [];
-    for (const team of [0, 1]) if (this.teamAlive(team)) aliveTeams.push(team);
+    const aliveTeams = this.aliveTeams();
     if (aliveTeams.length < 2) {
       const winnerTeam = aliveTeams.length === 1 ? aliveTeams[0] : null;
-      const winner =
-        winnerTeam === null
-          ? null
-          : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+      const winner = winnerTeam === null ? null : this.aliveTeamPlayer(winnerTeam);
       this.endMatch(winner ? winner.id : null, winnerTeam, 'ko');
       return;
     }
     if (this.matchTime >= MATCH_TIME) {
-      let hp0 = 0;
-      let hp1 = 0;
-      for (const q of this.sim) {
-        if (!q) continue;
-        if (teamOfSeat(q.seat) === 0) hp0 += Math.max(0, q.hp);
-        else hp1 += Math.max(0, q.hp);
-      }
-      const winnerTeam = hp0 === hp1 ? null : hp0 > hp1 ? 0 : 1;
-      const winner =
-        winnerTeam === null
-          ? null
-          : this.sim.find((q): q is SimPlayer => !!q && q.hp > 0 && teamOfSeat(q.seat) === winnerTeam) ?? null;
+      const winnerTeam = this.topTeamByHp();
+      const winner = winnerTeam === null ? null : this.aliveTeamPlayer(winnerTeam);
       this.endMatch(winner ? winner.id : null, winnerTeam, 'time');
       return;
     }

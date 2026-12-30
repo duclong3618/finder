@@ -3,6 +3,7 @@ import type { InkEffect, WeaponKind } from '../../../shared/weapon';
 import type { Enchant, ItemCounts, ItemId } from '../../../shared/items';
 import type {
   EndMsg,
+  GameMode,
   LobbyMsg,
   NetEvent,
   ResumeMsg,
@@ -160,6 +161,11 @@ export class OnlineSession {
   /** Chủ phòng đổi bản đồ sân đấu trong sảnh chờ. */
   setMap(id: string): void {
     this.room?.send('map', { id });
+  }
+
+  /** Chủ phòng đổi chế độ trận: đấu đội hoặc hỗn chiến. */
+  setMode(mode: GameMode): void {
+    this.room?.send('mode', { mode });
   }
 
   startMatch(): void {

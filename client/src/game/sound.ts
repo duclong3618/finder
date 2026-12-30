@@ -1,37 +1,190 @@
-// Âm thanh tổng hợp bằng WebAudio (không cần tệp âm thanh ngoài).
+// Âm thanh tổng hợp bằng WebAudio (không cần tệp âm thanh ngoài), có nhạc nền và nút chỉnh âm lượng.
 export type Sfx =
   | 'slash' | 'thrust' | 'spin' | 'slam' | 'shot' | 'fireball' | 'frost' | 'meteor' | 'rain' | 'hit'
   | 'ultHit' | 'dodge' | 'hide' | 'potion' | 'ult' | 'win' | 'lose'
   | 'count' | 'whoosh' | 'boom' | 'levelup' | 'forge' | 'forgeCommon' | 'forgeRare' | 'forgeEpic';
 
 const KEY = 'sd4n_mute_v1';
+const VOL_KEY = 'sd4n_vol_v1';
+const DEFAULT_VOL = 0.7;
+
 let ctx: AudioContext | null = null;
+/** Nút âm thanh chung: nối giọng hiệu ứng và nhạc nền, chỉnh theo âm lượng người chơi. */
+let master: GainNode | null = null;
+/** Bus tiếng động trong trận. */
 let out: GainNode | null = null;
+/** Bus nhạc nền. */
+let musicBus: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false;
+/** Âm lượng chung 0..1 (lưu trên máy). */
+let vol = DEFAULT_VOL;
 /** Từng nhịp đếm số để tiếng cao dần lên. */
 let countStep = 0;
 let countAt = 0;
 const last: Partial<Record<Sfx, number>> = {};
 
+/* ---------- Nhạc nền ---------- */
+
+/** Ba bản nhạc: sảnh, sân đấu và đánh quái. */
+export type MusicTrack = 'lobby' | 'arena' | 'adventure';
+
+interface Track {
+  /** Mỗi nhịp dài bao nhiêu giây. */
+  step: number;
+  lead: OscillatorType;
+  bassKind: OscillatorType;
+  /** Giai điệu (nốt MIDI, null = nghỉ). */
+  melody: readonly (number | null)[];
+  /** Nốt trầm, lặp lại. */
+  bass: readonly (number | null)[];
+  leadLevel: number;
+  bassLevel: number;
+}
+
+const TRACKS: Record<MusicTrack, Track> = {
+  // Sảnh: nhẹ nhàng, chậm, âm giai La thứ.
+  lobby: {
+    step: 0.24,
+    lead: 'triangle',
+    bassKind: 'sine',
+    leadLevel: 0.5,
+    bassLevel: 0.62,
+    melody: [
+      69, null, 72, 74, 76, null, 74, 72,
+      69, null, 67, 69, 72, null, 69, null,
+      76, null, 79, 76, 74, null, 72, 74,
+      76, null, 72, 69, 67, null, 69, null,
+    ],
+    bass: [
+      45, null, 45, null, 43, null, 43, null,
+      41, null, 41, null, 43, null, 43, null,
+    ],
+  },
+  // Sân đấu: nhanh, dồn dập, âm giai Rê thứ.
+  arena: {
+    step: 0.19,
+    lead: 'square',
+    bassKind: 'sawtooth',
+    leadLevel: 0.3,
+    bassLevel: 0.42,
+    melody: [
+      62, 65, 69, 62, 67, 65, 69, 65,
+      62, 65, 69, 72, 70, 69, 67, 65,
+      65, 69, 72, 65, 70, 69, 72, 69,
+      65, 69, 72, 74, 72, 70, 69, 67,
+    ],
+    bass: [
+      38, 38, 50, 38, 36, 36, 48, 36,
+      34, 34, 46, 34, 36, 36, 48, 36,
+    ],
+  },
+  // Đánh quái: lạ mắt, dò dẫm, thang ngũ cung.
+  adventure: {
+    step: 0.28,
+    lead: 'sine',
+    bassKind: 'triangle',
+    leadLevel: 0.46,
+    bassLevel: 0.5,
+    melody: [
+      64, null, 67, null, 69, 67, null, 64,
+      62, null, 64, null, 67, null, 62, null,
+      71, null, 69, 67, null, 64, null, 67,
+      69, null, 67, 64, 62, null, 64, null,
+    ],
+    bass: [
+      40, null, null, 40, 38, null, 38, null,
+      43, null, null, 43, 40, null, 38, null,
+    ],
+  },
+};
+
+let trackName: MusicTrack = 'lobby';
+let musicIdx = 0;
+let nextNoteAt = 0;
+let musicTimer: ReturnType<typeof setInterval> | null = null;
+
 try {
   muted = localStorage.getItem(KEY) === '1';
+  const savedVol = Number(localStorage.getItem(VOL_KEY));
+  if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) vol = savedVol;
 } catch {
   /* bỏ qua */
+}
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+/** Một nốt nhạc nền: lên nhanh, tắt dần. */
+function musicNote(type: OscillatorType, midi: number, at: number, dur: number, level: number): void {
+  if (!ctx || !musicBus) return;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(midiToFreq(midi), at);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(level, at + 0.025);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g);
+  g.connect(musicBus);
+  o.start(at);
+  o.stop(at + dur + 0.03);
+}
+
+/** Xếp lịch nốt nhạc nền trước một chút để tiếng liền mạch. */
+function scheduleMusic(): void {
+  if (!ctx || !musicBus) return;
+  if (musicTimer === null) {
+    nextNoteAt = ctx.currentTime + 0.1;
+    musicTimer = setInterval(scheduleMusic, 80);
+  }
+  if (ctx.state !== 'running') return;
+  const tr = TRACKS[trackName];
+  while (nextNoteAt < ctx.currentTime + 0.25) {
+    const mel = tr.melody[musicIdx % tr.melody.length];
+    if (mel !== null) musicNote(tr.lead, mel, nextNoteAt, tr.step * 1.9, tr.leadLevel);
+    const bass = tr.bass[musicIdx % tr.bass.length];
+    if (bass !== null) musicNote(tr.bassKind, bass, nextNoteAt, tr.step * 3.4, tr.bassLevel);
+    musicIdx++;
+    nextNoteAt += tr.step;
+  }
+}
+
+/** Đổi bản nhạc theo màn hình: sảnh, sân đấu hoặc đánh quái. */
+export function setMusic(track: MusicTrack): void {
+  if (trackName === track) return;
+  trackName = track;
+  musicIdx = 0;
+  // Nốt cũ đã xếp lịch sẽ tự tắt; bắt đầu bản mới ngay sau đó một chút.
+  if (ctx) nextNoteAt = ctx.currentTime + 0.06;
+}
+
+function applyGain(): void {
+  if (!master || !ctx) return;
+  const target = muted ? 0 : vol;
+  master.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
 }
 
 function unlock(): void {
   try {
     if (!ctx) {
       ctx = new AudioContext();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : vol;
+      master.connect(ctx.destination);
       out = ctx.createGain();
-      out.gain.value = 0.35;
-      out.connect(ctx.destination);
+      out.gain.value = 0.5;
+      out.connect(master);
+      musicBus = ctx.createGain();
+      musicBus.gain.value = 0.2;
+      musicBus.connect(master);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ctx.state !== 'running') void ctx.resume();
+    scheduleMusic();
   } catch {
     /* trình duyệt không hỗ trợ thì chơi không tiếng */
   }
@@ -167,30 +320,80 @@ export function sfx(name: Sfx): void {
   SOUNDS[name]();
 }
 
+/** Đặt âm lượng chung 0..1 (từ 0 đến 1); 0 là im lặng. */
+export function setVolume(value: number): void {
+  if (!Number.isFinite(value)) return;
+  vol = Math.max(0, Math.min(1, value));
+  applyGain();
+  try {
+    localStorage.setItem(VOL_KEY, String(vol));
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+export function getVolume(): number {
+  return vol;
+}
+
+export function isMuted(): boolean {
+  return muted;
+}
+
+/** Bật/tắt tiếng (tắt cả nhạc nền và tiếng động). */
+export function setMuted(value: boolean): void {
+  muted = value;
+  applyGain();
+  try {
+    localStorage.setItem(KEY, muted ? '1' : '0');
+  } catch {
+    /* bỏ qua */
+  }
+}
+
 if (typeof document !== 'undefined') {
   // Điện thoại chỉ cho phát tiếng sau khi người chơi chạm hoặc bấm phím.
   for (const ev of ['pointerdown', 'pointerup', 'keydown']) {
     window.addEventListener(ev, unlock, { capture: true });
   }
+
+  // Nút loa + thanh trượt âm lượng ở cạnh dưới.
+  const wrap = document.createElement('div');
+  wrap.className = 'vol-control';
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn small';
-  btn.style.cssText =
-    'position:fixed;left:50%;transform:translateX(-50%);bottom:max(4px, env(safe-area-inset-bottom));z-index:1000;min-width:36px;min-height:32px;opacity:0.7';
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = '100';
+  slider.step = '5';
+  slider.value = String(Math.round(vol * 100));
+  slider.setAttribute('aria-label', 'Âm lượng');
+  slider.title = 'Âm lượng';
   const paint = (): void => {
-    btn.textContent = muted ? '🔇' : '🔊';
-    btn.setAttribute('aria-label', muted ? 'Bật âm thanh' : 'Tắt âm thanh');
+    const silent = muted || vol <= 0;
+    btn.textContent = silent ? '🔇' : vol < 0.4 ? '🔉' : '🔊';
+    btn.setAttribute('aria-label', silent ? 'Bật âm thanh' : 'Tắt âm thanh');
   };
   btn.onclick = () => {
-    muted = !muted;
-    try {
-      localStorage.setItem(KEY, muted ? '1' : '0');
-    } catch {
-      /* bỏ qua */
+    // Đang im vì kéo thanh trượt về 0 thì bấm loa để bật lại âm lượng vừa dùng.
+    if (!muted && vol <= 0) {
+      setMuted(false);
+      setVolume(DEFAULT_VOL);
+      slider.value = String(Math.round(vol * 100));
+    } else {
+      setMuted(!muted);
     }
     paint();
     btn.blur();
   };
+  slider.addEventListener('input', () => {
+    if (muted) setMuted(false);
+    setVolume(Number(slider.value) / 100);
+    paint();
+  });
+  wrap.append(btn, slider);
   paint();
-  document.body.appendChild(btn);
+  document.body.appendChild(wrap);
 }

@@ -4,11 +4,11 @@ Game 2D pixel nhìn từ trên xuống, chơi trên trình duyệt điện tho�
 
 Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 
-## Trạng thái: Giai đoạn 2 — phòng online 1v1 + 8 loại vũ khí
+## Trạng thái: Giai đoạn 2 — phòng online 1v1 / 2v2 / hỗn chiến + 8 loại vũ khí
 
 Đã có:
 
-- **Âm thanh:** tiếng chiêu, trúng đòn, đạo cụ, thắng/thua tổng hợp bằng WebAudio (`client/src/game/sound.ts`); nút 🔊 ở cạnh dưới để tắt/bật, lựa chọn lưu trên máy.
+- **Âm thanh:** tiếng chiêu, trúng đòn, đạo cụ, thắng/thua tổng hợp bằng WebAudio (`client/src/game/sound.ts`); có **nhạc nền** lặp lại (giai điệu + nốt trầm) tự phát sau lần chạm đầu tiên, mỗi màn một bản riêng: **sảnh** nhẹ chậm, **sân đấu** nhanh dồn dập, **đánh quái** lạ mắt. Góc dưới giữa có nút 🔊 để tắt/bật và **thanh trượt âm lượng** 0–100%; cả hai lựa chọn lưu trên máy (`sd4n_mute_v1`, `sd4n_vol_v1`).
 
 - **8 loại vũ khí, mỗi loại 4 chiêu (3 chiêu thường + 1 chiêu cuối):**
 
@@ -48,7 +48,8 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
 - **Đánh quái (offline, nút ở sảnh):** chọn 1 trong 4 chức nghiệp (Kiếm sĩ, Cung thủ, Pháp sư, Sát thủ) và 15 vũ khí, gồm Trượng phép cho Pháp sư; sống qua các đợt quái trên bản đồ Đảo Dung Nham, gặp trùm mỗi 3 đợt. Đứng lên hố lửa sẽ mất máu.
 - **Bảng xếp hạng (nút ở sảnh):** lưu top 10 trận Đánh quái tốt nhất trên máy (`sd4n_rank_v1`): tên, nghề, vũ khí, đợt, số quái hạ, ngày.
 - **Giao diện điện thoại:** menu chơi được ở cả chiều dọc (chỉ nhắc xoay ngang khi vào trận), khu vực chạm lớn, ô nhập chữ 16px, sảnh/cửa hàng/phòng chờ/vẽ vũ khí xếp gọn theo bề ngang; có bảng **? Cách chơi**, nút **Chép mã** phòng và nút toàn màn hình.
-- **Phòng online 1v1 (Colyseus):**
+  - **Phòng online 1v1 / 2v2 / hỗn chiến (Colyseus):**
+    - **Chủ phòng chọn chế độ:** trong sảnh chờ, chủ phòng chọn **Đấu đội** (2 người là 1v1, 4 người là 2v2: ghế chẵn đội Xanh, ghế lẻ đội Đỏ) hoặc **Hỗn chiến** (2–4 người, mỗi người một phe riêng, mỗi phe một màu vòng sáng; ai còn sống cuối cùng thắng, hết giờ thì ai nhiều máu nhất thắng). Hỗn chiến dùng đủ 8 loại vũ khí, đạo cụ và phù phép như trận đội.
   - Tạo phòng → nhận **mã phòng 5 ký tự**, **link mời** (`?phong=CODE`) và **mã QR** (vẽ ngay trên máy) + nút chép link. Vẫn nhập mã tay ở màn "Vào phòng bằng mã".
   - Mở link mời hoặc quét QR sẽ tự điền mã và vào phòng (nếu đã có tên trên máy).
   - Sảnh chờ hiện vũ khí, loại và chỉ số từng người; chủ phòng bấm "Bắt đầu trận" khi cả hai đã vẽ vũ khí và bấm Sẵn sàng.
@@ -57,13 +58,13 @@ Tài liệu kế hoạch: `docs/ke-hoach-game-dau-phong-4-nut.md`.
   - Sau trận: **Đấu lại** (về sảnh, chủ phòng bắt đầu ván mới) hoặc **Về sảnh chờ**.
   - **Vào lại khi mất mạng:** mất kết nối được giữ ghế 12 giây; tự vào lại và nhận lại trạng thái trận (`resume`), tải lại trang giữa trận cũng tự vào lại nhờ mã phiên trong `sessionStorage`.
 
-Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
+Chưa có (các giai đoạn sau): hiệu ứng hạt ngoài (pixelfx — cần kiểm tra giấy phép trước khi dùng).
 
 ## Công nghệ
 
 - **Máy khách (game):** Phaser 3 + TypeScript + Vite. Đồ họa pixel vẽ bằng mã (không cần tệp ảnh ngoài). `qrcode` để vẽ mã QR.
 - **Dùng chung (`shared/`):** `weapon.ts` (loại vũ khí, bộ chiêu, nội tại, chỉ số), `items.ts` (cấp độ, đạo cụ, thưởng trận), `pvp.ts` (giao thức phòng, nén ảnh vũ khí, luật va chạm). Chạy chung ở máy khách và máy chủ.
-- **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`, API hồ sơ `/api/profile*`) + Colyseus 0.18 (`DuelRoom`, tối đa 4 người/phòng: 1v1 hoặc 2v2). Hồ sơ người chơi lưu trong `server/src/profiles.ts` (tệp JSON, không cần cơ sở dữ liệu ngoài). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
+- **Máy chủ:** Node.js + Express (tĩnh, `/health`, `/api/rooms/:code`, API hồ sơ `/api/profile*`) + Colyseus 0.18 (`DuelRoom`, tối đa 4 người/phòng: 1v1, 2v2 hoặc hỗn chiến). Hồ sơ người chơi lưu trong `server/src/profiles.ts` (tệp JSON, không cần cơ sở dữ liệu ngoài). Đóng gói bằng esbuild thành `server/dist/index.mjs`.
 - **Sân đấu:** nền đá kiểu bàn cờ có huy hiệu rune giữa sân, quầng sáng, cờ treo tường, bốn cột lửa có quầng ấm và hạt than bay.
 - **Kiểm thử:** Vitest (52 bài) + kịch bản e2e 2 máy khách tự động (`scripts/e2e-pvp.mjs`).
 
@@ -93,7 +94,7 @@ Chưa có (các giai đoạn sau): 2v2 / hỗn chiến, nhạc nền, hiệu ứ
 │   └── pvp.ts                 # Tin nhắn phòng, nén ảnh vũ khí, hình học va chạm
 ├── server/src/
 │   ├── index.ts               # HTTP + API hồ sơ + Colyseus + phục vụ dist/
-│   ├── DuelRoom.ts            # Phòng 1v1/2v2: sảnh chờ, mô phỏng 30 Hz, vào lại, cộng thưởng
+│   ├── DuelRoom.ts            # Phòng 1v1/2v2/hỗn chiến: sảnh chờ, mô phỏng 30 Hz, vào lại, cộng thưởng
 │   ├── profiles.ts            # Hồ sơ người chơi trên máy chủ (tệp JSON trong DATA_DIR)
 │   └── registry.ts            # Mã phòng → roomId
 ├── scripts/

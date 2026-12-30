@@ -12,9 +12,11 @@ import {
   hitCone,
   nextAim,
   normalizeCode,
+  normalizeMode,
   normalizeMove,
   normalizeName,
   normalizeSkillIndex,
+  teamOfSeat,
   packWeaponRgba,
   ROOM_CODE_LEN,
   unpackWeaponRgba,
@@ -71,6 +73,19 @@ describe('chuẩn hóa dữ liệu vào', () => {
     expect(diag.y).toBeCloseTo(Math.SQRT1_2);
     expect(normalizeMove(-5, 0)).toEqual({ x: -1, y: 0 });
     expect(normalizeMove(NaN, 1)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('chế độ phòng: chỉ nhận đấu đội hoặc hỗn chiến, giá trị lạ về đấu đội', () => {
+    expect(normalizeMode('ffa')).toBe('ffa');
+    expect(normalizeMode('team')).toBe('team');
+    expect(normalizeMode(undefined)).toBe('team');
+    expect(normalizeMode('xyz')).toBe('team');
+  });
+
+  it('phe theo ghế: đấu đội chia Xanh/Đỏ, hỗn chiến mỗi ghế một phe', () => {
+    expect([0, 1, 2, 3].map((s) => teamOfSeat(s))).toEqual([0, 1, 0, 1]);
+    expect([0, 1, 2, 3].map((s) => teamOfSeat(s, 'team'))).toEqual([0, 1, 0, 1]);
+    expect([0, 1, 2, 3].map((s) => teamOfSeat(s, 'ffa'))).toEqual([0, 1, 2, 3]);
   });
 
   it('chỉ số chiêu chỉ nhận 0, 1, 2 (chiêu thường) và 3 (chiêu cuối)', () => {

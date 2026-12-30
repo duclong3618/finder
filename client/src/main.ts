@@ -48,6 +48,7 @@ import {
   teamOfSeat,
   unpackWeaponRgba,
   type EndMsg,
+  type GameMode,
   type LobbyMsg,
   type NetWeapon,
   type SnapMsg,
@@ -75,7 +76,7 @@ import {
   offlineRewardOnServer,
 } from './net/profileApi';
 import { DrawEditor, type DrawState } from './ui/drawEditor';
-import { sfx } from './game/sound';
+import { setMusic, sfx } from './game/sound';
 
 const STORAGE_KEY = 'sd4n_weapon_v1';
 const EFFECT_KEY = 'sd4n_effect_v1';
@@ -109,7 +110,11 @@ function show(name: ScreenName): void {
   }
   // Chỉ bắt xoay ngang khi vào trận; các màn hình menu chơi được cả chiều dọc.
   document.body.classList.toggle('in-battle', name === 'arena');
-  if (name !== 'arena') hidePvpStatus();
+  if (name !== 'arena') {
+    hidePvpStatus();
+    // Mọi màn hình ngoài sân đấu dùng nhạc sảnh; sân đấu tự đổi nhạc khi vào trận.
+    setMusic('lobby');
+  }
 }
 
 /* ---------- Thông báo nhanh ---------- */
@@ -822,7 +827,7 @@ function startPvp(start: StartMsg, snap: SnapMsg | null): void {
   pvpAwarded = false;
   // Số đạo cụ thực sự mang vào trận (máy chủ đã kẹp theo giới hạn mỗi trận).
   const mineInit = start.players.find((p) => p.id === session.sessionId);
-  myTeam = teamOfSeat(mineInit?.seat ?? 0);
+  myTeam = teamOfSeat(mineInit?.seat ?? 0, start.mode ?? 'team');
   const carried = normalizeItemCounts(mineInit?.items);
   const data: PvpSceneData = {
     session,
@@ -1050,14 +1055,23 @@ function renderRoom(): void {
 
   const host = $('room-players');
   host.innerHTML = '';
+  const mode = lobby.mode ?? 'team';
+  const teamNameOf = (seat: number): string =>
+    mode === 'ffa' ? `Người ${seat + 1}` : teamOfSeat(seat) === 0 ? 'Đội Xanh' : 'Đội Đỏ';
+  const teamClassOf = (seat: number): string =>
+    mode === 'ffa' ? `p${seat % 4}` : teamOfSeat(seat) === 0 ? 'team0' : 'team1';
   for (const seat of [0, 1, 2, 3]) {
     const p = lobby.players.find((x) => x.seat === seat) ?? null;
     const slot = document.createElement('div');
     slot.className = 'player-slot';
-    const teamName = teamOfSeat(seat) === 0 ? 'Đội Xanh' : 'Đội Đỏ';
+    const teamName = teamNameOf(seat);
     if (!p) {
       slot.classList.add('empty');
-      slot.innerHTML = `<div class="slot-empty">${teamName} · chỗ trống<br /><span>Người thứ ${seat + 1}. Đủ 2 người (1v1) hoặc 4 người (2v2) là đấu được.</span></div>`;
+      const need =
+        mode === 'ffa'
+          ? 'Hỗn chiến nhận 2–4 người, ai còn sống cuối cùng thắng.'
+          : 'Đủ 2 người (1v1) hoặc 4 người (2v2) là đấu được.';
+      slot.innerHTML = `<div class="slot-empty">${teamName} · chỗ trống<br /><span>Người thứ ${seat + 1}. ${need}</span></div>`;
     } else {
       const isMe = p.id === session.sessionId;
       if (isMe) slot.classList.add('me');
@@ -1066,7 +1080,7 @@ function renderRoom(): void {
       const nm = document.createElement('b');
       nm.textContent = p.name + (isMe ? ' (bạn)' : '');
       const teamTag = document.createElement('span');
-      teamTag.className = 'tag ' + (teamOfSeat(seat) === 0 ? 'team0' : 'team1');
+      teamTag.className = 'tag ' + teamClassOf(seat);
       teamTag.textContent = teamName;
       head.appendChild(teamTag);
       head.appendChild(nm);
@@ -1129,7 +1143,8 @@ function renderRoom(): void {
 
   const startBtn = buttonEl('btn-room-start');
   startBtn.style.display = isHost ? '' : 'none';
-  const countOk = others.length === 1 || others.length === 3;
+  const total = lobby.players.length;
+  const countOk = mode === 'ffa' ? total >= 2 && total <= 4 : others.length === 1 || others.length === 3;
   const allReady =
     !!me?.weapon &&
     !!me.ready &&
@@ -1139,8 +1154,12 @@ function renderRoom(): void {
 
   let status = '';
   if (lobby.phase === 'ended') status = 'Trận đấu đã kết thúc.';
-  else if (others.length === 0) status = 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ. Đấu được 1v1 (2 người) hoặc 2v2 (4 người).';
-  else if (others.length === 2) status = 'Có 3 người. Cần thêm 1 người nữa để đấu 2v2.';
+  else if (others.length === 0)
+    status =
+      mode === 'ffa'
+        ? 'Đang chờ bạn bè vào phòng… Hỗn chiến nhận 2–4 người, mỗi người một phe.'
+        : 'Đang chờ bạn bè vào phòng… Gửi mã, link hoặc mã QR cho họ. Đấu được 1v1 (2 người) hoặc 2v2 (4 người).';
+  else if (others.length === 2 && mode === 'team') status = 'Có 3 người. Cần thêm 1 người nữa để đấu 2v2 (hoặc chủ phòng đổi sang Hỗn chiến).';
   else if (others.some((o) => !o.connected)) status = 'Có người đang mất kết nối, chờ chút…';
   else if (!me?.weapon || others.some((o) => !o.weapon)) status = 'Mỗi người cần vẽ vũ khí trước khi đấu.';
   else if (!me.ready || others.some((o) => !o.ready)) status = 'Mọi người bấm Sẵn sàng để chủ phòng bắt đầu.';
@@ -1152,7 +1171,42 @@ function renderRoom(): void {
     ITEM_IDS.map((id) => `${ITEM_INFO[id].icon} ${ITEM_INFO[id].name} ×${carried[id]}`).join(' · ');
   buttonEl('btn-room-weapon').disabled = lobby.phase !== 'lobby';
   buttonEl('btn-room-weapon').textContent = me?.weapon ? '✎ Đổi vũ khí' : '✎ Vẽ vũ khí';
+  renderModePicker();
   renderMapPickers();
+}
+
+/* ---------- Chọn chế độ trận trong phòng ---------- */
+
+const ROOM_MODES: readonly { id: GameMode; label: string }[] = [
+  { id: 'team', label: '🤝 Đấu đội (1v1 / 2v2)' },
+  { id: 'ffa', label: '⚔ Hỗn chiến (mỗi người một phe)' },
+];
+
+function renderModePicker(): void {
+  const host = document.getElementById('room-mode-picker');
+  if (!host) return;
+  host.innerHTML = '';
+  if (!lobby) return;
+  const isHost = lobby.hostId === session.sessionId;
+  const locked = !isHost || lobby.phase !== 'lobby';
+  const current = lobby.mode ?? 'team';
+  for (const m of ROOM_MODES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (m.id === current ? ' active' : '');
+    b.textContent = m.label;
+    b.disabled = locked;
+    b.addEventListener('click', () => session.setMode(m.id));
+    host.appendChild(b);
+  }
+  const note = document.createElement('p');
+  note.className = 'hint center map-note';
+  note.textContent = isHost
+    ? current === 'ffa'
+      ? 'Hỗn chiến: 2–4 người, mỗi người một phe, ai còn sống cuối cùng thắng (hết giờ thì ai nhiều máu nhất thắng).'
+      : 'Đấu đội: 2 người là 1v1, 4 người là 2v2 (ghế chẵn đội Xanh, ghế lẻ đội Đỏ).'
+    : 'Chủ phòng chọn chế độ: đấu đội hoặc hỗn chiến.';
+  host.appendChild(note);
 }
 
 /* ---------- Chọn bản đồ sân đấu ---------- */

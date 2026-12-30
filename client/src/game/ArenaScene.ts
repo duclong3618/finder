@@ -74,7 +74,7 @@ import {
 } from './touch';
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
-import { sfx } from './sound';
+import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
 import { WeaponFly, type FlySource } from './weaponFly';
 
@@ -268,6 +268,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   create(): void {
+    setMusic('arena');
     this.stats = this.weapon.stats;
     this.kit = skillKit(this.weapon.kind);
     this.resetState();

@@ -924,6 +924,71 @@ input {
   background: rgba(232, 93, 82, 0.14);
 }
 
+/* Hỗn chiến: mỗi ghế một màu riêng */
+.tag.p0 {
+  color: #7ff0dd;
+  border-color: #2a7a6a;
+  background: rgba(62, 198, 179, 0.14);
+}
+.tag.p1 {
+  color: #ff9c93;
+  border-color: #8a3b3b;
+  background: rgba(232, 93, 82, 0.14);
+}
+.tag.p2 {
+  color: #ffe08a;
+  border-color: #8a6a2a;
+  background: rgba(245, 201, 95, 0.14);
+}
+.tag.p3 {
+  color: #dcb4ff;
+  border-color: #6a4a9a;
+  background: rgba(192, 123, 255, 0.15);
+}
+
+.mode-picker {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mode-picker .chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Âm thanh: nút loa và thanh trượt âm lượng */
+.vol-control {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(4px, env(safe-area-inset-bottom));
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(26, 20, 51, 0.74);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.vol-control .btn {
+  min-width: 34px;
+  min-height: 30px;
+  padding: 4px 8px;
+  opacity: 0.9;
+}
+
+.vol-control input[type='range'] {
+  width: 86px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
 .slot-body {
   flex: 1;
   min-height: 0;

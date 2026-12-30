@@ -22,8 +22,10 @@ import {
   ARENA_W,
   MATCH_TIME,
   PVP_SPAWN,
+  normalizeMode,
   teamOfSeat,
   unpackWeaponRgba,
+  type GameMode,
   WEAPON_PIXELS,
   type EndMsg,
   type MatchPlayerInit,
@@ -82,7 +84,7 @@ import {
 import { HitFeel } from './hitFeel';
 import { UltShow } from './ultShow';
 import { WeaponFly, type FlySource } from './weaponFly';
-import { sfx } from './sound';
+import { setMusic, sfx } from './sound';
 import { punchZoom } from './punchZoom';
 
 export interface PvpSceneData {
@@ -145,7 +147,7 @@ interface Fighter {
   /** Bị Pháp sư trúng đòn, đi chậm tạm thời. */
   slow: number;
   fireGlow?: Phaser.GameObjects.Image | null;
-  /** 0 = đội Xanh, 1 = đội Đỏ. */
+  /** Đấu đội: 0 = Xanh, 1 = Đỏ. Hỗn chiến: số ghế (mỗi người một phe). */
   team: number;
   invuln: boolean;
   items: ItemCounts;
@@ -156,7 +158,7 @@ function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-/** Sân đấu online 1v1 / 2v2: hiển thị theo gói tin máy chủ, gửi thao tác lên máy chủ. */
+/** Sân đấu online 1v1 / 2v2 / hỗn chiến: hiển thị theo gói tin máy chủ, gửi thao tác lên máy chủ. */
 export class PvpScene extends Phaser.Scene {
   private session!: OnlineSession;
   private start!: StartMsg;
@@ -168,6 +170,7 @@ export class PvpScene extends Phaser.Scene {
   private fighters: Fighter[] = [];
   private mySeat = 0;
   private myTeam = 0;
+  private mode: GameMode = 'team';
   private myStats!: WeaponStats;
   private myKind: WeaponKind = 'sword';
   private kit: SkillDef[] = [];
@@ -222,6 +225,7 @@ export class PvpScene extends Phaser.Scene {
   }
 
   create(): void {
+    setMusic('arena');
     for (const f of this.fighters) if (f) f.fireGlow?.destroy();
     this.fighters = [];
     this.lastSnap = null;
@@ -330,18 +334,22 @@ export class PvpScene extends Phaser.Scene {
       })
       .setDepth(3);
 
+    this.mode = normalizeMode(this.start.mode);
     const players = [...this.start.players].sort((a, b) => a.seat - b.seat);
     const me = players.find((p) => p.id === this.session.sessionId) ?? players[0];
     this.mySeat = me.seat;
-    this.myTeam = teamOfSeat(me.seat);
+    this.myTeam = this.teamOf(me.seat);
     this.myStats = me.stats;
     this.myKind = me.weapon.kind;
     this.kit = skillKit(this.myKind);
     this.arrows = [];
-    const mates = players.filter((p) => p.seat !== me.seat && teamOfSeat(p.seat) === this.myTeam);
-    const foes = players.filter((p) => teamOfSeat(p.seat) !== this.myTeam);
+    const mates = players.filter((p) => p.seat !== me.seat && this.teamOf(p.seat) === this.myTeam);
+    const foes = players.filter((p) => this.teamOf(p.seat) !== this.myTeam);
     this.myName = [me.name, ...mates.map((m) => m.name)].join(' + ');
-    this.oppName = foes.map((p) => p.name).join(' + ') || 'Đối thủ';
+    this.oppName =
+      this.mode === 'ffa'
+        ? `Hỗn chiến · ${foes.length} đối thủ`
+        : foes.map((p) => p.name).join(' + ') || 'Đối thủ';
 
     for (const init of players) this.buildFighter(init);
 
@@ -374,6 +382,17 @@ export class PvpScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       if (this.session.scene === sink) this.session.scene = null;
     });
+  }
+
+  /** Phe của một ghế theo chế độ trận hiện tại. */
+  private teamOf(seat: number): number {
+    return teamOfSeat(seat, this.mode);
+  }
+
+  /** Màu vòng sáng dưới chân theo phe. */
+  private seatColor(seat: number): number {
+    if (this.mode === 'ffa') return [0x3ec6b3, 0xe2574c, 0xf0c45c, 0xc07bff][this.teamOf(seat) % 4];
+    return this.teamOf(seat) === this.myTeam ? 0x3ec6b3 : 0xe2574c;
   }
 
   private wobbleFlame(x: number, y: number, i: number): void {
@@ -417,7 +436,7 @@ export class PvpScene extends Phaser.Scene {
     const shadow = this.add.image(0, -1, 'shadow').setScale(1.05, 0.8);
     const ring = this.add
       .image(0, 1, 'ring')
-      .setTint(teamOfSeat(seat) === this.myTeam ? 0x3ec6b3 : 0xe2574c)
+      .setTint(this.seatColor(seat))
       .setAlpha(0.85);
     const body = this.add.image(0, 0, 'hero0').setOrigin(0.5, 1);
     c.add([shadow, ring, body]);
@@ -457,7 +476,7 @@ export class PvpScene extends Phaser.Scene {
       hidden: false,
       bushHidden: false,
       slow: 0,
-      team: teamOfSeat(seat),
+      team: this.teamOf(seat),
       invuln: false,
       items: { ...init.items },
       itemCds: { dodge: 0, hide: 0, potion: 0 },
@@ -843,7 +862,7 @@ export class PvpScene extends Phaser.Scene {
         const f = this.fighter(ev.target);
         if (!f) continue;
         const isMageHit = this.fighters.some(
-          (q) => q && teamOfSeat(q.init.seat) !== f.team && q.init.weapon.kind === 'mage',
+          (q) => q && this.teamOf(q.init.seat) !== f.team && q.init.weapon.kind === 'mage',
         );
         if (isMageHit) {
           f.slow = KIND_PASSIVE.mageSlowDur;
@@ -931,7 +950,7 @@ export class PvpScene extends Phaser.Scene {
     this.ultHitWindow = 0;
     this.ended = true;
     this.koSlow = 0.6;
-    this.winnerSeat = _e.winnerTeam === null ? null : this.fighters.find((f) => f && teamOfSeat(f.init.seat) === _e.winnerTeam)?.init.seat ?? null;
+    this.winnerSeat = _e.winnerTeam === null ? null : this.fighters.find((f) => f && f.team === _e.winnerTeam)?.init.seat ?? null;
     this.winnerZoom = this.winnerSeat !== null ? 1.0 : 0;
     if (this.winnerSeat !== null) {
       this.cameras.main.zoomTo(1.18, 200, 'Quad.easeOut');

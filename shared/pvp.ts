@@ -22,12 +22,22 @@ export const PVP_SPAWN: readonly { x: number; y: number; aim: number }[] = [
   { x: 510, y: 292, aim: Math.PI },
 ];
 
-/** Số ghế tối đa trong phòng (1v1 = 2 ghế, 2v2 = 4 ghế). */
+/** Số ghế tối đa trong phòng (1v1 = 2 ghế, 2v2 / hỗn chiến = 4 ghế). */
 export const MAX_SEATS = 4;
 
-/** Đội của một ghế: 0 = Xanh, 1 = Đỏ. */
-export function teamOfSeat(seat: number): number {
-  return seat % 2;
+/** Chế độ phòng: 'team' = đấu đội (1v1, 2v2), 'ffa' = hỗn chiến mỗi người một phe. */
+export type GameMode = 'team' | 'ffa';
+
+export function normalizeMode(raw: unknown): GameMode {
+  return raw === 'ffa' ? 'ffa' : 'team';
+}
+
+/**
+ * Phe của một ghế: chế độ đội thì ghế chẵn Xanh (0), ghế lẻ Đỏ (1);
+ * hỗn chiến thì mỗi ghế là một phe riêng (0..3).
+ */
+export function teamOfSeat(seat: number, mode: GameMode = 'team'): number {
+  return mode === 'ffa' ? seat : seat % 2;
 }
 
 /** Sau khi ra chiêu trong bụi, người chơi hiện hình bao lâu (giây). */
@@ -164,6 +174,8 @@ export interface LobbyMsg {
   phase: Phase;
   /** Mã bản đồ sân đấu (chủ phòng chọn). */
   mapId: string;
+  /** Chế độ trận (chủ phòng chọn): đấu đội hoặc hỗn chiến. */
+  mode: GameMode;
   players: LobbyPlayer[];
 }
 
@@ -186,6 +198,8 @@ export interface StartMsg {
   matchTime: number;
   /** Mã bản đồ sân đấu dùng cho trận này. */
   mapId: string;
+  /** Chế độ trận: đấu đội hoặc hỗn chiến. */
+  mode: GameMode;
 }
 
 /**
@@ -255,7 +269,7 @@ export type EndReason = 'ko' | 'time' | 'forfeit';
 
 export interface EndMsg {
   winnerId: string | null;
-  /** Đội thắng (0 = Xanh, 1 = Đỏ), null nếu hòa. */
+  /** Phe thắng (đấu đội: 0 = Xanh, 1 = Đỏ; hỗn chiến: số ghế người thắng), null nếu hòa. */
   winnerTeam: number | null;
   reason: EndReason;
   timeSec: number;
